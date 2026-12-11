@@ -187,3 +187,9 @@ details.report form{margin-top:8px}
 .f .check input{width:22px;height:22px;min-height:auto;accent-color:var(--acc)}
 .row[hidden]{display:none}
 @media(max-width:420px){.kindpick{grid-template-columns:1fr}.stats b{font-size:22px}}
+
+/* Annunci di esempio */
+.tag.demo{background:light-dark(#f1eefc,#262040);border-color:light-dark(#d4ccf5,#4a3f7a);color:light-dark(#5b45b0,#c9bdff)}
+.demo-note{margin:4px 0 8px;padding:10px 14px;border-radius:10px;background:light-dark(#f1eefc,#262040);font-size:14px}
+.demo-note[hidden]{display:none}
+.demo-box{background:light-dark(#f8f6ff,#1d1930);border-color:light-dark(#d4ccf5,#4a3f7a)}

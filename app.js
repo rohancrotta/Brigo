@@ -12,7 +12,7 @@ const SORTS = [["recenti","Più recenti"],["urgenti","Urgenti prima"],["prezzo_a
 const KINDS = [["","Tutti"],["cerco","Cercano aiuto"],["offro","Offrono servizi"]];
 const REASONS = [["truffa","Truffa o tentativo di truffa"],["offensivo","Contenuto offensivo"],["spam","Spam o pubblicità"],["altro","Altro"]];
 const NICON = { offerta: "Nuova offerta", accettata: "Offerta accettata", messaggio: "Nuovo messaggio", recensione: "Nuova recensione", controfferta: "Controproposta", ricerca: "Nuovo annuncio per te", richiesta: "Nuova richiesta" };
-const JOB_COLS = "id,owner,kind,title,cat,zone,place,budget,price_unit,status,photos,offer_count,urgent,due_date,expires_at,created_at,accepted_offer";
+const JOB_COLS = "id,owner,kind,title,cat,zone,place,budget,price_unit,status,photos,offer_count,urgent,due_date,expires_at,created_at,accepted_offer,demo";
 
 const label = (list, k, d = "") => (list.find(x => x[0] === k) || [0, d])[1];
 const catName = c => label(CATS, c, "Altro");
@@ -33,7 +33,9 @@ const dayLabel = s => { if (!s) return ""; const [y, m, d] = s.split("-").map(Nu
 const dateLabel = iso => new Date(iso).toLocaleDateString("it-CH", { day: "numeric", month: "long", year: "numeric" });
 const expired = j => j.status === "aperto" && new Date(j.expires_at).getTime() < Date.now();
 const daysLeft = j => Math.ceil((new Date(j.expires_at).getTime() - Date.now()) / 86400000);
-const photoUrl = path => sb.storage.from("foto").getPublicUrl(path).data.publicUrl;
+// Le immagini degli annunci di esempio stanno nella cartella demo/ del sito
+const photoUrl = path => /^demo\/[\w-]+\.jpg$/.test(path) ? path : sb.storage.from("foto").getPublicUrl(path).data.publicUrl;
+const DEMO_TAG = `<span class="tag demo">Esempio</span>`;
 const stars = r => r ? `<span class="stars" aria-label="${r.avg_stars} stelle su 5">${"★".repeat(Math.round(r.avg_stars))}${"☆".repeat(5 - Math.round(r.avg_stars))}</span> <span class="small mut">(${r.n})</span>` : "";
 const opts = (list, sel, first) => (first ? `<option value="">${first}</option>` : "") + list.map(([k, n]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${n}</option>`).join("");
 const avatar = (p, size = 40) => p?.avatar
@@ -116,6 +118,7 @@ function jobCard(j, extra = "") {
   else if (j.status === "completato") tags.push(`<span class="tag ok">Completato</span>`);
   if (j.kind === "offro") tags.push(`<span class="tag offro">Offro</span>`);
   if (j.urgent && j.status === "aperto") tags.push(`<span class="tag urgent">Urgente</span>`);
+  if (j.demo) tags.unshift(DEMO_TAG);
   const n = j.offer_count, nl = j.kind === "offro" ? (n === 1 ? "richiesta" : "richieste") : (n === 1 ? "offerta" : "offerte");
   const fav = S.favs.has(j.id);
   return `<article class="job ${ph ? "im" : ""}">
@@ -156,6 +159,7 @@ function showList() {
       <label>Ordina<select id="f-sort">${opts(SORTS, S.f.sort)}</select></label>
     </div>
     <div class="chips" role="group" aria-label="Categorie">${[["", "Tutte"], ...CATS].map(([k, n]) => `<button class="chip" data-cat="${k}" aria-pressed="${k === S.f.cat}">${n}</button>`).join("")}</div>
+    <p class="demo-note" id="demo-note" hidden>Gli annunci con l'etichetta <b>Esempio</b> sono di prova e mostrano come funziona Fixo.</p>
     <div class="listbar"><p class="small mut" id="status">Caricamento annunci…</p><button class="btn ghost" id="alert-btn">${bellPlus()}Avvisami</button></div>
     <div class="list" id="list"></div></section>`;
   let t;
@@ -197,6 +201,7 @@ async function loadList() {
   if (my !== listReq || !$("#list")) return;
   if (error) { $("#status").textContent = "Non riesco a caricare gli annunci. Riprova più tardi."; console.error(error); return; }
   $("#status").textContent = data.length === 1 ? "1 annuncio" : `${data.length} annunci`;
+  $("#demo-note").hidden = !data.some(j => j.demo);
   $("#list").innerHTML = data.length ? data.map(j => jobCard(j)).join("")
     : `<div class="empty">Nessun annuncio con questi filtri.<br>Tocca <b>Avvisami</b> e ti avvisiamo quando ne arriva uno.<br><br><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></div>`;
 }
@@ -237,6 +242,7 @@ async function showDetail(id) {
   else tags.push({ aperto: `<span class="tag open">Aperto</span>`, assegnato: `<span class="tag">Assegnato</span>`, completato: `<span class="tag ok">Completato</span>`, chiuso: `<span class="tag">Chiuso</span>` }[j.status] || "");
   if (offro) tags.push(`<span class="tag offro">Offro un servizio</span>`);
   if (j.urgent && j.status === "aperto") tags.push(`<span class="tag urgent">Urgente</span>`);
+  if (j.demo) tags.unshift(DEMO_TAG);
 
   let h = `<a class="back" href="#/">← Annunci</a>
   <div class="d-head"><div><div class="tags">${tags.join("")}</div><h2>${esc(j.title)}</h2></div>
@@ -289,6 +295,8 @@ async function showDetail(id) {
         <p style="margin:12px 0 0"><button class="btn" data-act="withdraw" data-offer="${esc(myOffer.id)}">Ritira offerta</button></p></details>`;
     }
     h += `</div>` + threadBox(myOffer, owner.name);
+  } else if (j.demo && !mine) {
+    h += `<div class="box demo-box"><h3>Annuncio di esempio</h3><p style="margin:0">Questo annuncio serve a mostrare come funziona Fixo, quindi non si possono fare offerte. Pubblica il tuo o cerca tra gli altri annunci.</p><p style="margin:12px 0 0"><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></p></div>`;
   } else if (j.status === "aperto" && !exp) {
     if (!me) h += `<div class="box hl"><h3>${offro ? "Ti serve questo servizio?" : "Lo sai fare?"}</h3><p style="margin:0 0 12px">Accedi per ${offro ? "contattare" : "fare un'offerta e scrivere a"} ${esc(owner.name)}.</p><a class="btn p" href="#/accedi" data-after="#/a/${esc(j.id)}">Accedi o crea un account</a></div>`;
     else if (offro) h += `<div class="box hl"><h3>Contatta ${esc(owner.name)}</h3><form class="f" data-form="offer">
@@ -301,7 +309,7 @@ async function showDetail(id) {
         <div><button class="btn p" type="submit">Invia offerta</button></div></form></div>`;
   } else h += `<div class="box"><p style="margin:0" class="mut">${exp ? "Questo annuncio è scaduto." : j.status === "chiuso" ? "Questo annuncio è stato chiuso." : "Questo lavoro è già stato assegnato."}</p></div>`;
 
-  if (me && !mine) h += reportBox({ job_id: j.id }, "Segnala questo annuncio");
+  if (me && !mine && !j.demo) h += reportBox({ job_id: j.id }, "Segnala questo annuncio");
   view.innerHTML = h;
   for (const th of view.querySelectorAll("[data-thread]")) loadThread(th.dataset.thread);
   if (me) markRead(id);
@@ -682,7 +690,7 @@ async function showMine() {
 async function showUser(id) {
   view.innerHTML = `<a class="back" href="#/">← Annunci</a><p class="mut">Caricamento…</p>`;
   const [pr, st, jr, rv] = await Promise.all([
-    sb.from("profiles").select("id,name,bio,avatar,zone,created_at").eq("id", id).maybeSingle(),
+    sb.from("profiles").select("id,name,bio,avatar,zone,created_at,demo").eq("id", id).maybeSingle(),
     sb.rpc("profile_stats", { u: id }),
     sb.from("jobs").select(JOB_COLS).eq("owner", id).eq("status", "aperto").gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }),
     sb.from("reviews").select("stars,body,created_at,profiles!reviews_from_user_fkey(id,name,avatar)").eq("to_user", id).order("created_at", { ascending: false })
@@ -694,7 +702,7 @@ async function showUser(id) {
   const avg = revs.length ? revs.reduce((s, r) => s + r.stars, 0) / revs.length : 0;
   const isMe = S.user?.id === id;
   view.innerHTML = `<a class="back" href="#/">← Annunci</a>
-    <div class="profile-head">${avatar(p, 88)}<div><h2 class="page-title" style="margin:0">${esc(p.name)}</h2>
+    <div class="profile-head">${avatar(p, 88)}<div><h2 class="page-title" style="margin:0">${esc(p.name)}</h2>${p.demo ? `<p style="margin:6px 0 0">${DEMO_TAG} <span class="small mut">Profilo di prova</span></p>` : ""}
       <p class="mut" style="margin:4px 0 0">${p.zone ? esc(zoneName(p.zone)) + " · " : ""}Su Fixo da ${esc(new Date(p.created_at).toLocaleDateString("it-CH", { month: "long", year: "numeric" }))}</p>
       ${revs.length ? `<p style="margin:6px 0 0">${stars({ avg_stars: avg, n: revs.length })} <b>${avg.toFixed(1)}</b></p>` : ""}</div></div>
     ${p.bio ? `<p class="d-body">${esc(p.bio)}</p>` : isMe ? `<p class="mut">Aggiungi una descrizione: chi sei, cosa sai fare, da quanti anni.</p>` : ""}
@@ -702,7 +710,7 @@ async function showUser(id) {
     ${isMe ? `<p><a class="btn" href="#/profilo">Modifica profilo</a></p>` : ""}
     <h3 class="sec">Annunci attivi</h3><div class="list" style="padding:0">${(jr.data || []).length ? jr.data.map(j => jobCard(j)).join("") : `<p class="mut">Nessun annuncio attivo.</p>`}</div>
     <h3 class="sec">Recensioni</h3>${revs.length ? `<div class="reviews">${revs.map(r => `<div class="review"><div><span class="stars">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span> <span class="small mut">${esc(r.profiles?.name || "Utente")} · ${ago(r.created_at)}</span></div>${r.body ? `<p>${esc(r.body)}</p>` : ""}</div>`).join("")}</div>` : `<p class="mut">Ancora nessuna recensione.</p>`}
-    ${S.user && !isMe ? reportBox({ reported_user: id }, "Segnala questo utente") : ""}`;
+    ${S.user && !isMe && !p.demo ? reportBox({ reported_user: id }, "Segnala questo utente") : ""}`;
   view.onsubmit = async e => {
     e.preventDefault();
     const form = e.target, btn = form.querySelector("button[type=submit]");
