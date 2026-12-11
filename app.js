@@ -632,7 +632,7 @@ async function shrink(file, max, square = false) {
 
 // ---------- I miei ----------
 async function showMine() {
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">I miei</h2><p class="mut">Caricamento…</p>`;
+  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Il mio account</h2><p class="mut">Caricamento…</p>`;
   const tabs = [["annunci", "Annunci"], ["offerte", "Offerte"], ["preferiti", "Preferiti"], ["avvisi", "Avvisi"]];
   let body = "";
   const t = S.mineTab;
@@ -651,20 +651,35 @@ async function showMine() {
     if (error) throw error;
     const rows = data.filter(r => r.jobs);
     body = rows.length ? rows.map(r => jobCard(r.jobs)).join("") : `<div class="empty">Nessun preferito. Tocca il cuore su un annuncio per salvarlo qui.</div>`;
-  } else {
+  } else if (t === "avvisi") {
     const { data, error } = await sb.from("saved_searches").select("*").order("created_at", { ascending: false });
     if (error) throw error;
     body = `<p class="mut" style="margin:0 0 12px">Quando arriva un annuncio che corrisponde, lo vedi sulla campanella. Per crearne uno nuovo scegli i filtri nella pagina degli annunci e tocca <b>Avvisami</b>.</p>`
       + (data.length ? `<div class="searches">${data.map(s => `<div class="srow"><span>${esc(searchLabel(s))}</span><button class="btn ghost" data-del-search="${esc(s.id)}">Elimina</button></div>`).join("")}</div>`
         : `<div class="empty">Nessun avviso salvato.</div>`);
+  } else {
+    const anon = S.user.is_anonymous;
+    body = `<div class="settings">
+      ${anon ? "" : `<div class="box"><h3>Email</h3><p class="small mut" style="margin:0 0 10px">Ora: <b>${esc(S.user.email || "")}</b></p>
+        <form class="f inline" data-form="email"><label>Nuova email<input name="email" type="email" required autocomplete="email" autocapitalize="off"></label><button class="btn" type="submit">Cambia email</button></form></div>
+      <div class="box"><h3>Password</h3>
+        <form class="f" data-form="password"><div class="row"><label>Nuova password<input name="p1" type="password" required minlength="6" autocomplete="new-password" placeholder="Almeno 6 caratteri"></label>
+        <label>Ripeti la password<input name="p2" type="password" required minlength="6" autocomplete="new-password"></label></div><div><button class="btn" type="submit">Cambia password</button></div></form></div>`}
+      <div class="box"><h3>Esci</h3><p class="small mut" style="margin:0 0 10px">Esci da Fixo su questo dispositivo.</p><button class="btn" id="logout">Esci</button></div>
+      <div class="box danger"><h3>Elimina account</h3><p style="margin:0 0 10px">Cancella per sempre il tuo profilo, i tuoi annunci con le foto, le offerte, i messaggi, i preferiti e gli avvisi. Non si può annullare.</p>
+        <form class="f" data-form="delete"><label>Per confermare scrivi <b>ELIMINA</b><input name="ok" autocomplete="off" autocapitalize="characters"></label><div><button class="btn danger-btn" type="submit">Elimina il mio account</button></div></form></div>
+    </div>`;
   }
   const p = S.profile;
   view.innerHTML = `<a class="back" href="#/">← Annunci</a>
-    <div class="me-head"><a class="person" href="#/u/${esc(S.user.id)}">${avatar(p, 52)}<span><b style="font-size:20px">${esc(p.name)}</b><br><span class="small mut">${S.user.email ? esc(S.user.email) : "Account senza email"}</span></span></a>
-      <div class="row-btns"><a class="btn" href="#/profilo">Modifica profilo</a><button class="btn ghost" id="logout">Esci</button></div></div>
+    <h2 class="page-title">Il mio account</h2>
+    <div class="me-head">${avatar(p, 64)}<div class="me-info"><b style="font-size:20px">${esc(p.name)}</b><br><span class="small mut">${S.user.email ? esc(S.user.email) : "Account senza email"}${p.zone ? " · " + esc(zoneName(p.zone)) : ""}</span><br><a class="small" href="#/u/${esc(S.user.id)}">Come ti vedono gli altri</a></div></div>
+    <div class="row-btns" style="margin-bottom:14px"><a class="btn" href="#/profilo">Modifica profilo</a><button class="btn ${t === "impostazioni" ? "p" : "ghost"}" data-tab="impostazioni" aria-pressed="${t === "impostazioni"}">${gear()}Impostazioni</button></div>
+    ${p.avatar ? "" : `<p class="tip-line">Aggiungi una foto e una breve descrizione: chi ti contatta si fida di più. <a href="#/profilo">Completa il profilo</a></p>`}
     ${upgradeBox()}
-    <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === t}">${n}</button>`).join("")}</div>
-    <div class="list" style="padding-top:12px">${body}</div>`;
+    ${t === "impostazioni" ? `<h3 class="sec" style="margin-top:4px">Impostazioni</h3>` : `<div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === t}">${n}</button>`).join("")}</div>`}
+    <div class="list" style="padding-top:12px">${body}</div>
+    ${t === "impostazioni" ? `<p><button class="btn ghost" data-tab="annunci">← Torna ai miei annunci</button></p>` : ""}`;
   view.onclick = async e => {
     const tb = e.target.closest("[data-tab]");
     if (tb) { S.mineTab = tb.dataset.tab; showMine(); return; }
@@ -675,13 +690,59 @@ async function showMine() {
       if (error) { d.disabled = false; return fail(error); }
       toast("Avviso eliminato"); showMine();
     }
+    if (e.target.id === "logout") {
+      const b = e.target;
+      if (S.user?.is_anonymous && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Senza email e password perdi questo account: tocca di nuovo per uscire"; return; }
+      await sb.auth.signOut(); toast("Sei uscito"); location.hash = "#/";
+    }
+  };
+  view.onsubmit = async e => {
+    e.preventDefault();
+    const form = e.target, f = new FormData(form), btn = form.querySelector("button[type=submit]");
+    btn.disabled = true;
+    try {
+      if (form.dataset.form === "email") {
+        const email = String(f.get("email")).trim().toLowerCase();
+        const { data, error } = await sb.auth.updateUser({ email });
+        if (error) { toast(authMsg(error)); btn.disabled = false; return; }
+        if (data?.user?.email === email) { S.user = data.user; toast("Email cambiata"); showMine(); }
+        else { toast("Ti abbiamo mandato un'email per confermare il cambio"); btn.disabled = false; }
+        return;
+      }
+      if (form.dataset.form === "password") {
+        if (f.get("p1") !== f.get("p2")) { toast("Le due password non coincidono"); btn.disabled = false; return; }
+        const { error } = await sb.auth.updateUser({ password: String(f.get("p1")) });
+        if (error) { toast(authMsg(error)); btn.disabled = false; return; }
+        form.reset(); toast("Password cambiata"); btn.disabled = false; return;
+      }
+      if (form.dataset.form === "delete") {
+        if (String(f.get("ok")).trim().toUpperCase() !== "ELIMINA") { toast("Scrivi ELIMINA per confermare"); btn.disabled = false; return; }
+        btn.textContent = "Elimino…";
+        const uid = S.user.id;
+        const { data: files } = await sb.storage.from("foto").list(uid, { limit: 1000 });
+        if (files?.length) await sb.storage.from("foto").remove(files.map(x => `${uid}/${x.name}`));
+        const { error } = await sb.rpc("delete_my_account");
+        if (error) throw error;
+        await sb.auth.signOut({ scope: "local" }).catch(() => {});
+        toast("Il tuo account è stato eliminato"); location.hash = "#/";
+        return;
+      }
+    } catch (err) { console.error(err); toast("Non è stato possibile completare l'operazione. Riprova."); btn.disabled = false; }
   };
   bindUpgrade();
-  $("#logout").onclick = async e => {
-    const b = e.currentTarget;
-    if (S.user?.is_anonymous && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Senza email e password perdi questo account: tocca di nuovo per uscire"; return; }
-    await sb.auth.signOut(); location.hash = "#/";
-  };
+}
+
+const gear = () => `<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
+
+// Pulsante account in alto: foto o iniziale se sei entrato, "Accedi" se no
+function updateHeader() {
+  const a = $("#nav-acct"); if (!a) return;
+  if (S.user && S.profile) {
+    a.innerHTML = avatar(S.profile, 34) + `<span class="acct-name">${esc(S.profile.name.split(" ")[0])}</span>`;
+    a.href = "#/miei"; a.classList.add("on"); a.setAttribute("aria-label", "Il mio account");
+  } else {
+    a.innerHTML = `<span>Accedi</span>`; a.href = "#/accedi"; a.classList.remove("on"); a.setAttribute("aria-label", "Accedi");
+  }
 }
 
 // ---------- Profilo pubblico ----------
@@ -761,6 +822,7 @@ function showProfileEdit() {
         if (old && (newAvatar || dropAvatar)) sb.storage.from("foto").remove([old]);
       }
       S.profile = await loadProfile();
+      updateHeader();
       toast("Profilo salvato");
       const next = S.after || (p ? "#/u/" + S.user.id : "#/"); S.after = null;
       location.hash = next === "#/profilo" ? "#/" : next;
@@ -865,6 +927,7 @@ sb.auth.onAuthStateChange((event, session) => {
     await loadFavs();
     if (S.user && !S.after) { try { S.after = localStorage.getItem("fixo-after"); localStorage.removeItem("fixo-after"); } catch {} }
     S.ready = true;
+    updateHeader();
     watchNotifs();
     if (S.user && !S.profile) { if (location.hash !== "#/profilo") { location.hash = "#/profilo"; return; } return route(); }
     if (S.user && S.after) { const n = S.after; S.after = null; if (location.hash !== n) { location.hash = n; return; } }
