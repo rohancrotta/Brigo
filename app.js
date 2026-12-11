@@ -159,7 +159,6 @@ function showList() {
       <label>Ordina<select id="f-sort">${opts(SORTS, S.f.sort)}</select></label>
     </div>
     <div class="chips" role="group" aria-label="Categorie">${[["", "Tutte"], ...CATS].map(([k, n]) => `<button class="chip" data-cat="${k}" aria-pressed="${k === S.f.cat}">${n}</button>`).join("")}</div>
-    <p class="demo-note" id="demo-note" hidden>Gli annunci con l'etichetta <b>Esempio</b> sono di prova e mostrano come funziona Fixo.</p>
     <div class="listbar"><p class="small mut" id="status">Caricamento annunci…</p><button class="btn ghost" id="alert-btn">${bellPlus()}Avvisami</button></div>
     <div class="list" id="list"></div></section>`;
   let t;
@@ -201,7 +200,6 @@ async function loadList() {
   if (my !== listReq || !$("#list")) return;
   if (error) { $("#status").textContent = "Non riesco a caricare gli annunci. Riprova più tardi."; console.error(error); return; }
   $("#status").textContent = data.length === 1 ? "1 annuncio" : `${data.length} annunci`;
-  $("#demo-note").hidden = !data.some(j => j.demo);
   $("#list").innerHTML = data.length ? data.map(j => jobCard(j)).join("")
     : `<div class="empty">Nessun annuncio con questi filtri.<br>Tocca <b>Avvisami</b> e ti avvisiamo quando ne arriva uno.<br><br><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></div>`;
 }
