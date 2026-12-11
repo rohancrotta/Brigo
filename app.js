@@ -251,7 +251,6 @@ async function showDetail(id) {
     <span><b>Dove:</b> ${esc(j.place)}, ${esc(zoneName(j.zone))}</span>
     <span><b>Categoria:</b> ${esc(catName(j.cat))}</span>
     ${j.due_date && !offro ? `<span><b>Entro:</b> ${esc(dayLabel(j.due_date))}</span>` : ""}
-    <span><b>Pagamento:</b> ${esc(j.pay)}</span>
   </div>
   <a class="person" href="#/u/${esc(j.owner)}">${avatar(owner, 44)}<span><b>${esc(owner.name)}</b> ${stars(R[j.owner])}<br><span class="small mut">Pubblicato ${ago(j.created_at)}${j.updated_at ? " · modificato " + ago(j.updated_at) : ""}</span></span></a>
   <div class="d-actions"><button class="btn ghost fav-btn ${fav ? "on" : ""}" data-fav="${esc(j.id)}" data-text="1" aria-pressed="${fav}" aria-label="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}">${heart(fav)}<span>${fav ? "Salvato" : "Salva"}</span></button>
@@ -270,7 +269,7 @@ async function showDetail(id) {
       </div></div>`;
     if (acc) {
       h += `<div class="box hl"><h3>Hai scelto ${esc(acc.profiles?.name)} per ${chf(acc.price)}</h3>
-        <p style="margin:0 0 12px">Accordatevi in chat su giorno, ora e pagamento (${esc(j.pay)}).</p>
+        <p style="margin:0 0 12px">Accordatevi in chat su giorno, ora e come pagare.</p>
         ${j.status === "assegnato" ? `<button class="btn p" data-act="done">Lavoro completato</button>` : ""}</div>`;
       if (j.status === "completato" && !rev) h += reviewForm(acc);
       h += threadBox(acc, owner.name);
@@ -284,7 +283,7 @@ async function showDetail(id) {
     if (offro) h += `<h3>Hai contattato ${esc(owner.name)}</h3><p style="margin:0">Scrivetevi qui sotto per accordarvi.</p>`;
     else {
       h += `<h3>${won ? `${esc(owner.name)} ha scelto la tua offerta!` : "La tua offerta"}: ${chf(myOffer.price)}</h3>
-      <p style="margin:0">${won ? `Accordatevi in chat su quando venire. Pagamento: ${esc(j.pay)}, direttamente tra voi.`
+      <p style="margin:0">${won ? `Accordatevi in chat su quando venire e su come pagare: lo decidete tra voi.`
         : j.status === "aperto" ? `In attesa di risposta. Puoi scrivere a ${esc(owner.name)} qui sotto.` : "Il cliente ha scelto un'altra offerta o ha chiuso l'annuncio."}</p>`;
       if (myOffer.counter_price && j.status === "aperto") h += `<div class="counter"><p><b>${esc(owner.name)} ti propone ${chf(myOffer.counter_price)}</b> invece di ${chf(myOffer.price)}.</p>
         <div class="row-btns"><button class="btn p" data-act="counter-yes" data-offer="${esc(myOffer.id)}" data-price="${myOffer.counter_price}">Accetta ${chf(myOffer.counter_price)}</button><button class="btn" data-act="counter-no" data-offer="${esc(myOffer.id)}">Rifiuta</button></div></div>`;
@@ -540,9 +539,7 @@ async function showForm(id) {
       <label>Entro quando (facoltativo)<input name="due_date" type="date" min="${todayStr()}" value="${esc(j?.due_date || "")}"></label>
       <label class="check"><input type="checkbox" name="urgent" ${j?.urgent ? "checked" : ""}> È urgente</label>
     </div>
-    <fieldset style="border:0;padding:0;margin:0"><legend class="flabel" style="margin-bottom:6px">Pagamento</legend>
-      <div class="radios">${["TWINT", "Contanti", "TWINT o contanti"].map(p => `<label><input type="radio" name="pay" value="${p}" ${(j?.pay || "TWINT") === p ? "checked" : ""}> ${p === "TWINT o contanti" ? "Indifferente" : p}</label>`).join("")}</div></fieldset>
-    <p class="small mut" style="margin:0">Il pagamento avviene direttamente tra le persone. L'annuncio resta visibile 30 giorni e puoi rinnovarlo.</p>
+    <p class="small mut" style="margin:0">Il pagamento lo concordate tra voi. L'annuncio resta visibile 30 giorni e puoi rinnovarlo.</p>
     <p class="err" id="job-err" hidden></p>
     <div><button class="btn p" type="submit">${j ? "Salva modifiche" : "Pubblica"}</button></div>
   </form>`;
@@ -594,7 +591,7 @@ async function showForm(id) {
       const rec = {
         title: String(f.get("title")).trim(), cat: f.get("cat"), zone: f.get("zone"), place: String(f.get("place")).trim(),
         description: String(f.get("description")).trim(), budget: Number(f.get("budget")), price_unit: f.get("price_unit"),
-        pay: f.get("pay"), photos: paths,
+        photos: paths,
         due_date: k === "cerco" ? (f.get("due_date") || null) : null, urgent: k === "cerco" ? f.get("urgent") === "on" : false
       };
       let jobId = j?.id;
