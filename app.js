@@ -56,6 +56,7 @@ async function route() {
     if (h === "#/" || h === "#") return showList();
     if (h === "#/nuovo") return needAuth() && showNew();
     if (h === "#/miei") return needAuth() && showMine();
+    if (h === "#/notifiche") return needAuth() && showNotifs();
     if (h === "#/accedi") return showLogin();
     if (h === "#/profilo") return S.user ? showProfile() : (location.hash = "#/accedi");
     const m = h.match(/^#\/a\/([0-9a-f-]{36})$/);
@@ -172,6 +173,7 @@ async function showDetail(id) {
 
   view.innerHTML = h;
   for (const th of view.querySelectorAll("[data-thread]")) loadThread(th.dataset.thread);
+  if (me) markRead(id);
   bindDetail(j, offers, acc);
 }
 
@@ -264,6 +266,59 @@ function bindDetail(j, offers, acc) {
 sb.channel("chat").on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, p => {
   if (p.new?.offer_id && p.new.offer_id === S.thread) loadThread(S.thread);
 }).subscribe();
+
+// ---------- Notifiche ----------
+const NICON = { offerta: "Nuova offerta", accettata: "Offerta accettata", messaggio: "Nuovo messaggio", recensione: "Nuova recensione" };
+let notifChannel = null;
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshBadge(); });
+
+async function refreshBadge() {
+  const b = $("#badge"); if (!b) return;
+  if (!S.user) { b.hidden = true; return; }
+  const { count, error } = await sb.from("notifications").select("id", { count: "exact", head: true }).eq("read", false);
+  if (error) { b.hidden = true; return; }
+  b.textContent = count > 99 ? "99+" : String(count);
+  b.hidden = !count;
+  $("#bell").setAttribute("aria-label", count ? `Notifiche, ${count} nuove` : "Notifiche");
+}
+
+function watchNotifs() {
+  if (notifChannel) { sb.removeChannel(notifChannel); notifChannel = null; }
+  if (!S.user) { refreshBadge(); return; }
+  notifChannel = sb.channel("notifiche-" + S.user.id)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${S.user.id}` }, p => {
+      refreshBadge();
+      if (p.new?.body) toast(p.new.body);
+      if (location.hash === "#/notifiche") showNotifs();
+    })
+    .subscribe();
+  refreshBadge();
+}
+
+async function markRead(jobId) {
+  const { error } = await sb.from("notifications").update({ read: true }).eq("job_id", jobId).eq("read", false);
+  if (!error) refreshBadge();
+}
+
+async function showNotifs() {
+  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Notifiche</h2><p class="mut">Caricamento…</p>`;
+  const { data, error } = await sb.from("notifications").select("id,kind,job_id,body,read,created_at").order("created_at", { ascending: false }).limit(50);
+  if (error) throw error;
+  const unread = data.filter(n => !n.read).length;
+  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Notifiche</h2>
+    ${unread ? `<p style="margin:0 0 12px"><button class="btn" id="read-all" style="min-height:40px;padding:6px 14px">Segna tutte come lette</button></p>` : ""}
+    <div class="notifs">${data.length ? data.map(n => `<a class="notif ${n.read ? "" : "new"}" href="${n.job_id ? "#/a/" + esc(n.job_id) : "#/notifiche"}">
+      <span class="dot" aria-hidden="true"></span>
+      <div><div class="small mut">${esc(NICON[n.kind] || "Avviso")}${n.read ? "" : " · nuova"}</div><div class="nb">${esc(n.body)}</div><div class="when">${ago(n.created_at)}</div></div></a>`).join("")
+      : `<div class="empty">Ancora nessuna notifica. Qui vedrai le offerte, i messaggi e le recensioni che ricevi.</div>`}</div>`;
+  const ra = $("#read-all");
+  if (ra) ra.onclick = async () => {
+    ra.disabled = true;
+    const { error } = await sb.from("notifications").update({ read: true }).eq("read", false);
+    if (error) { ra.disabled = false; fail(error); return; }
+    refreshBadge(); showNotifs();
+  };
+}
 
 // ---------- Nuovo annuncio ----------
 function showNew() {
@@ -373,7 +428,7 @@ const authMsg = e => {
   if (m.includes("invalid login")) return "Email o password sbagliate.";
   if (m.includes("already registered") || m.includes("already been registered") || m.includes("already exists")) return "Esiste già un account con questa email: usa Accedi.";
   if (m.includes("password")) return "La password deve avere almeno 6 caratteri.";
-  if (m.includes("email not confirmed")) return "Account non confermato: in Supabase va spenta la conferma via email.";
+  if (m.includes("email not confirmed")) return "Supabase chiede di confermare l'email. Va spenta in Supabase: Authentication → Sign In / Providers → Email → Confirm email.";
   if (m.includes("invalid") && m.includes("email")) return "Controlla l'indirizzo email.";
   return "Non è stato possibile entrare. Riprova tra poco.";
 };
@@ -400,7 +455,9 @@ function showLogin(mode) {
     let error;
     if (signup) {
       S.pendingName = String(f.get("name")).trim();
-      ({ error } = await sb.auth.signUp({ email, password }));
+      let data;
+      ({ data, error } = await sb.auth.signUp({ email, password }));
+      if (!error && !data?.session) error = { message: "email not confirmed" };
     } else {
       ({ error } = await sb.auth.signInWithPassword({ email, password }));
     }
@@ -476,6 +533,7 @@ sb.auth.onAuthStateChange((event, session) => {
     }
     if (S.user && !S.after) { try { S.after = localStorage.getItem("fixo-after"); localStorage.removeItem("fixo-after"); } catch {} }
     S.ready = true;
+    watchNotifs();
     if (S.user && !S.profile) { if (location.hash !== "#/profilo") { location.hash = "#/profilo"; return; } return route(); }
     if (S.user && S.after) { const n = S.after; S.after = null; if (location.hash !== n) { location.hash = n; return; } }
     route();

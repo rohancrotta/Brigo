@@ -20,9 +20,14 @@ button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
 .logo{display:flex;align-items:baseline;font-weight:800;font-size:28px;letter-spacing:-.02em;line-height:1;text-decoration:none;padding:4px 0}
 .logo .nut{width:.74em;height:.74em;margin-inline-start:.04em;align-self:center;transform:translateY(.09em)}
 .logo .dom{font-weight:600;font-size:.62em;color:var(--mut);margin-inline-start:.08em;letter-spacing:0}
-.nav{margin-inline-start:auto;display:flex;gap:8px}
+.nav{margin-inline-start:auto;display:flex;align-items:center;gap:8px}
+.bell{position:relative;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;color:var(--ink);text-decoration:none}
+.bell:hover{background:var(--soft)}
+.bell svg{width:24px;height:24px}
+.badge{position:absolute;top:4px;right:2px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--acc);color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center;border:2px solid var(--bg)}
+.badge[hidden]{display:none}
 .top .sm{display:none}
-@media(max-width:600px){.top .wrap{gap:8px}.top .btn{min-height:42px;padding:8px 12px;font-size:15px}.top .lg{display:none}.top .sm{display:inline}.logo{font-size:24px}}
+@media(max-width:600px){.top .wrap{gap:8px}.top .btn{min-height:42px;padding:8px 10px;font-size:15px}.bell{width:40px}.top .lg{display:none}.top .sm{display:inline}.logo{font-size:24px}}
 .foot{border-top:1px solid var(--line);padding-block:20px 32px;margin-top:24px}
 
 /* Lista */
@@ -96,3 +101,13 @@ form.f{display:grid;gap:12px}
 .page-title{font-size:clamp(28px,4.4vw,40px);margin:4px 0 16px}
 .sec{margin:24px 0 10px;font-size:20px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;font-weight:600;max-width:calc(100% - 32px)}
+
+/* Notifiche */
+.notifs{display:grid;gap:8px;padding:0 0 32px}
+.notif{display:grid;grid-template-columns:12px minmax(0,1fr);gap:10px;align-items:start;padding:14px 16px;border:1.5px solid var(--line);border-radius:12px;text-decoration:none;color:var(--ink);background:var(--card)}
+.notif:hover{border-color:var(--acc)}
+.notif .dot{width:10px;height:10px;border-radius:50%;margin-top:7px;background:transparent}
+.notif.new{background:var(--soft)}
+.notif.new .dot{background:var(--acc)}
+.notif.new .nb{font-weight:600}
+.notif .when{font-size:13px;color:var(--mut);margin-top:2px}
