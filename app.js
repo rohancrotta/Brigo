@@ -3,7 +3,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
-const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { flowType: "pkce" } });
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { flowType: "implicit" } });
 
 // ---------- Utilità ----------
 const CATS = [["casa","Casa e riparazioni"],["giardino","Giardino"],["edilizia","Edilizia"],["informatica","Informatica"],["pulizie","Pulizie"],["traslochi","Traslochi e trasporti"],["auto","Auto e moto"],["lezioni","Lezioni"],["altro","Altro"]];
@@ -352,30 +352,50 @@ async function showMine() {
   ]);
   if (jr.error || or.error) throw jr.error || or.error;
   view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">I miei lavoretti</h2>
-    <p class="mut" style="margin:0">Ciao ${esc(S.profile.name)} · <a href="#/profilo">cambia nome</a> · <button class="btn" id="logout" style="min-height:36px;padding:4px 12px">Esci</button></p>
+    <p class="mut" style="margin:0">Ciao ${esc(S.profile.name)} · <a href="#/profilo">cambia nome</a> · <button class="btn" id="logout" style="min-height:36px;padding:4px 12px;white-space:normal">Esci</button></p>
     <h3 class="sec">Annunci che ho pubblicato</h3><div class="list" style="padding:0">${jr.data.length ? jr.data.map(j => jobCard(j)).join("") : '<div class="empty">Nessun annuncio pubblicato.</div>'}</div>
     <h3 class="sec">Lavori a cui ho fatto un'offerta</h3><div class="list" style="padding:0 0 24px">${or.data.filter(o => o.jobs).length
       ? or.data.filter(o => o.jobs).map(o => jobCard(o.jobs, `<span><b>La mia offerta: ${chf(o.price)}</b>${o.jobs.accepted_offer === o.id ? " · scelta!" : ""}</span>`)).join("")
       : '<div class="empty">Nessuna offerta fatta.</div>'}</div>`;
-  $("#logout").onclick = async () => { await sb.auth.signOut(); location.hash = "#/"; };
+  $("#logout").onclick = async e => {
+    const b = e.currentTarget;
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Uscendo perdi questo account: tocca di nuovo per uscire"; return; }
+    await sb.auth.signOut(); location.hash = "#/";
+  };
 }
 
 // ---------- Accesso ----------
 function showLogin() {
   if (S.user) { location.hash = S.profile ? (S.after || "#/") : "#/profilo"; return; }
-  view.innerHTML = `<div class="narrow"><h2>Accedi a Fixo</h2>
-    <p class="mut">Inserisci la tua email: ti mandiamo un link per entrare, senza password.</p>
-    <form class="f" id="f-login"><label>Email<input name="email" type="email" required autocomplete="email" placeholder="nome@esempio.ch"></label>
-    <p class="err" id="login-err" hidden></p><div><button class="btn p" type="submit">Mandami il link</button></div></form></div>`;
+  view.innerHTML = `<div class="narrow"><h2>Entra in Fixo</h2>
+    <p class="mut">Scrivi il nome che vedranno gli altri negli annunci e nelle offerte. Va bene anche nome e iniziale del cognome.</p>
+    <form class="f" id="f-login"><label>Nome<input name="name" required maxlength="40" autocomplete="given-name" placeholder="Es. Marco R."></label>
+    <p class="err" id="login-err" hidden></p><div><button class="btn p" type="submit">Entra</button></div></form>
+    <p class="small mut">Il tuo account resta su questo telefono, in questo browser.</p></div>`;
   $("#f-login").addEventListener("submit", async e => {
     e.preventDefault();
-    const email = String(new FormData(e.target).get("email")).trim(), btn = e.target.querySelector("button");
+    const name = String(new FormData(e.target).get("name")).trim(), btn = e.target.querySelector("button");
+    if (!name) return;
     btn.disabled = true;
-    try { sessionStorage.setItem("fixo-after", S.after || "#/"); } catch {}
-    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
-    if (error) { btn.disabled = false; const m = $("#login-err"); m.hidden = false; m.textContent = "Non è stato possibile mandare l'email. Riprova tra qualche minuto."; console.error(error); return; }
-    view.innerHTML = `<div class="narrow"><h2>Controlla la tua email</h2><p>Ti abbiamo mandato un link a <b>${esc(email)}</b>. Aprilo da questo dispositivo per entrare.</p><p class="small mut">Non arriva? Guarda nella posta indesiderata.</p></div>`;
+    S.pendingName = name;
+    const { error } = await sb.auth.signInAnonymously();
+    if (error) {
+      S.pendingName = null; btn.disabled = false; console.error(error);
+      const m = $("#login-err"); m.hidden = false;
+      m.textContent = error.status === 429 ? "Troppi accessi di fila da questa rete. Riprova tra un po'." : "Non è stato possibile entrare. Riprova tra poco.";
+    }
+    // se va bene, continua in onAuthStateChange
   });
+}
+
+// Se si arriva da un link email non valido, lo diciamo e si usa il codice
+{
+  const q = new URLSearchParams(location.search);
+  const hq = new URLSearchParams(location.hash.replace(/^#/, ""));
+  if (q.get("error_description") || hq.get("error_description")) {
+    setTimeout(() => toast("Il link non è valido o è scaduto. Chiedine uno nuovo e usa l'ultimo arrivato."), 500);
+    history.replaceState(null, "", location.pathname + "#/accedi");
+  }
 }
 
 function showProfile() {
@@ -405,7 +425,13 @@ sb.auth.onAuthStateChange((event, session) => {
     S.user = session?.user ?? null;
     if (S.ready && S.user?.id === was) return;
     S.profile = await loadProfile();
-    if (S.user && !S.after) { try { S.after = sessionStorage.getItem("fixo-after"); sessionStorage.removeItem("fixo-after"); } catch {} }
+    if (S.user && !S.profile && S.pendingName) {
+      const { error } = await sb.from("profiles").insert({ id: S.user.id, name: S.pendingName });
+      if (error) console.error(error);
+      S.pendingName = null;
+      S.profile = await loadProfile();
+    }
+    if (S.user && !S.after) { try { S.after = localStorage.getItem("fixo-after"); localStorage.removeItem("fixo-after"); } catch {} }
     S.ready = true;
     if (S.user && !S.profile) { if (location.hash !== "#/profilo") { location.hash = "#/profilo"; return; } return route(); }
     if (S.user && S.after) { const n = S.after; S.after = null; if (location.hash !== n) { location.hash = n; return; } }
