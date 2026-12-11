@@ -1,4 +1,4 @@
-/* Fixo.ch — bianco e pulito, un solo accento arancione, logo con il dado al posto della "o" */
+/* Brigo.ch — bianco e pulito, un solo accento arancione, logo con il dado al posto della "o" */
 :root{color-scheme:light;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#16181d,#eef0f3);--mut:light-dark(#646b76,#9aa1ab);--line:light-dark(#e4e7ec,#2a2d33);--card:light-dark(#ffffff,#1a1c20);--soft:light-dark(#f4f6f8,#1f2227);--acc:#e84a12;--acc-ink:#ffffff;--ok:light-dark(#1f7a4a,#5fd39a);--err:light-dark(#c0300a,#ff8a65)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}

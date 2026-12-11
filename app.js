@@ -1,4 +1,4 @@
-// Fixo.ch — app principale
+// Brigo.ch — app principale
 // Sito statico (GitHub Pages) con Supabase come database, login e foto.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
@@ -293,7 +293,7 @@ async function showDetail(id) {
     }
     h += `</div>` + threadBox(myOffer, owner.name);
   } else if (j.demo && !mine) {
-    h += `<div class="box demo-box"><h3>Annuncio di esempio</h3><p style="margin:0">Questo annuncio serve a mostrare come funziona Fixo, quindi non si possono fare offerte. Pubblica il tuo o cerca tra gli altri annunci.</p><p style="margin:12px 0 0"><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></p></div>`;
+    h += `<div class="box demo-box"><h3>Annuncio di esempio</h3><p style="margin:0">Questo annuncio serve a mostrare come funziona Brigo, quindi non si possono fare offerte. Pubblica il tuo o cerca tra gli altri annunci.</p><p style="margin:12px 0 0"><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></p></div>`;
   } else if (j.status === "aperto" && !exp) {
     if (!me) h += `<div class="box hl"><h3>${offro ? "Ti serve questo servizio?" : "Lo sai fare?"}</h3><p style="margin:0 0 12px">Accedi per ${offro ? "contattare" : "fare un'offerta e scrivere a"} ${esc(owner.name)}.</p><a class="btn p" href="#/accedi" data-after="#/a/${esc(j.id)}">Accedi o crea un account</a></div>`;
     else if (offro) h += `<div class="box hl"><h3>Contatta ${esc(owner.name)}</h3><form class="f" data-form="offer">
@@ -662,7 +662,7 @@ async function showMine() {
       <div class="box"><h3>Password</h3>
         <form class="f" data-form="password"><div class="row"><label>Nuova password<input name="p1" type="password" required minlength="6" autocomplete="new-password" placeholder="Almeno 6 caratteri"></label>
         <label>Ripeti la password<input name="p2" type="password" required minlength="6" autocomplete="new-password"></label></div><div><button class="btn" type="submit">Cambia password</button></div></form></div>`}
-      <div class="box"><h3>Esci</h3><p class="small mut" style="margin:0 0 10px">Esci da Fixo su questo dispositivo.</p><button class="btn" id="logout">Esci</button></div>
+      <div class="box"><h3>Esci</h3><p class="small mut" style="margin:0 0 10px">Esci da Brigo su questo dispositivo.</p><button class="btn" id="logout">Esci</button></div>
       <div class="box danger"><h3>Elimina account</h3><p style="margin:0 0 10px">Cancella per sempre il tuo profilo, i tuoi annunci con le foto, le offerte, i messaggi, i preferiti e gli avvisi. Non si può annullare.</p>
         <form class="f" data-form="delete"><label>Per confermare scrivi <b>ELIMINA</b><input name="ok" autocomplete="off" autocapitalize="characters"></label><div><button class="btn danger-btn" type="submit">Elimina il mio account</button></div></form></div>
     </div>`;
@@ -759,7 +759,7 @@ async function showUser(id) {
   const isMe = S.user?.id === id;
   view.innerHTML = `<a class="back" href="#/">← Annunci</a>
     <div class="profile-head">${avatar(p, 88)}<div><h2 class="page-title" style="margin:0">${esc(p.name)}</h2>${p.demo ? `<p style="margin:6px 0 0">${DEMO_TAG} <span class="small mut">Profilo di prova</span></p>` : ""}
-      <p class="mut" style="margin:4px 0 0">${p.zone ? esc(zoneName(p.zone)) + " · " : ""}Su Fixo da ${esc(new Date(p.created_at).toLocaleDateString("it-CH", { month: "long", year: "numeric" }))}</p>
+      <p class="mut" style="margin:4px 0 0">${p.zone ? esc(zoneName(p.zone)) + " · " : ""}Su Brigo da ${esc(new Date(p.created_at).toLocaleDateString("it-CH", { month: "long", year: "numeric" }))}</p>
       ${revs.length ? `<p style="margin:6px 0 0">${stars({ avg_stars: avg, n: revs.length })} <b>${avg.toFixed(1)}</b></p>` : ""}</div></div>
     ${p.bio ? `<p class="d-body">${esc(p.bio)}</p>` : isMe ? `<p class="mut">Aggiungi una descrizione: chi sei, cosa sai fare, da quanti anni.</p>` : ""}
     <div class="stats"><div><b>${stats.completed}</b><span>${stats.completed === 1 ? "lavoro completato" : "lavori completati"}</span></div><div><b>${revs.length}</b><span>${revs.length === 1 ? "recensione" : "recensioni"}</span></div><div><b>${stats.published}</b><span>${stats.published === 1 ? "annuncio pubblicato" : "annunci pubblicati"}</span></div></div>
@@ -842,7 +842,7 @@ const authMsg = e => {
 function showLogin(mode) {
   if (S.user && !S.user.is_anonymous) { location.hash = S.profile ? (S.after || "#/") : "#/profilo"; return; }
   const signup = mode === "signup";
-  view.innerHTML = `<div class="narrow"><h2>${signup ? "Crea il tuo account" : "Accedi a Fixo"}</h2>
+  view.innerHTML = `<div class="narrow"><h2>${signup ? "Crea il tuo account" : "Accedi a Brigo"}</h2>
     <p class="mut">${signup ? "Ti servono solo email e password. Così il tuo account funziona su ogni telefono." : "Entra con email e password."}</p>
     <form class="f" id="f-login">
       ${signup ? `<label>Il tuo nome<input name="name" required maxlength="40" autocomplete="name" placeholder="Es. Marco R."><span class="small mut" style="font-weight:400">Lo vedono gli altri negli annunci.</span></label>` : ""}
