@@ -1,0 +1,16 @@
+{
+  "name": "Fixo.ch",
+  "short_name": "Fixo",
+  "description": "Lavoretti in Ticino: pubblica cosa ti serve, ricevi offerte, scegli tu.",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }
+  ]
+}
