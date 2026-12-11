@@ -1,5 +1,5 @@
 -- =====================================================================
--- Fixo.ch — database per Supabase
+-- Brigo.ch — database per Supabase
 -- Come si usa: Supabase > SQL Editor > New query > incolla tutto > Run.
 -- Va eseguito una volta sola, su un progetto nuovo.
 -- =====================================================================
