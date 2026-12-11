@@ -352,39 +352,82 @@ async function showMine() {
   ]);
   if (jr.error || or.error) throw jr.error || or.error;
   view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">I miei lavoretti</h2>
-    <p class="mut" style="margin:0">Ciao ${esc(S.profile.name)} · <a href="#/profilo">cambia nome</a> · <button class="btn" id="logout" style="min-height:36px;padding:4px 12px;white-space:normal">Esci</button></p>
+    <p class="mut" style="margin:0">Ciao ${esc(S.profile.name)}${S.user.email ? ` (${esc(S.user.email)})` : ""} · <a href="#/profilo">cambia nome</a> · <button class="btn" id="logout" style="min-height:36px;padding:4px 12px;white-space:normal">Esci</button></p>
+    ${upgradeBox()}
     <h3 class="sec">Annunci che ho pubblicato</h3><div class="list" style="padding:0">${jr.data.length ? jr.data.map(j => jobCard(j)).join("") : '<div class="empty">Nessun annuncio pubblicato.</div>'}</div>
     <h3 class="sec">Lavori a cui ho fatto un'offerta</h3><div class="list" style="padding:0 0 24px">${or.data.filter(o => o.jobs).length
       ? or.data.filter(o => o.jobs).map(o => jobCard(o.jobs, `<span><b>La mia offerta: ${chf(o.price)}</b>${o.jobs.accepted_offer === o.id ? " · scelta!" : ""}</span>`)).join("")
       : '<div class="empty">Nessuna offerta fatta.</div>'}</div>`;
+  bindUpgrade();
   $("#logout").onclick = async e => {
     const b = e.currentTarget;
-    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Uscendo perdi questo account: tocca di nuovo per uscire"; return; }
+    if (S.user?.is_anonymous && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Senza email e password perdi questo account: tocca di nuovo per uscire"; return; }
     await sb.auth.signOut(); location.hash = "#/";
   };
 }
 
 // ---------- Accesso ----------
-function showLogin() {
-  if (S.user) { location.hash = S.profile ? (S.after || "#/") : "#/profilo"; return; }
-  view.innerHTML = `<div class="narrow"><h2>Entra in Fixo</h2>
-    <p class="mut">Scrivi il nome che vedranno gli altri negli annunci e nelle offerte. Va bene anche nome e iniziale del cognome.</p>
-    <form class="f" id="f-login"><label>Nome<input name="name" required maxlength="40" autocomplete="given-name" placeholder="Es. Marco R."></label>
-    <p class="err" id="login-err" hidden></p><div><button class="btn p" type="submit">Entra</button></div></form>
-    <p class="small mut">Il tuo account resta su questo telefono, in questo browser.</p></div>`;
+const authMsg = e => {
+  const m = String(e?.message || "").toLowerCase();
+  if (e?.status === 429) return "Troppi tentativi di fila. Aspetta qualche minuto e riprova.";
+  if (m.includes("invalid login")) return "Email o password sbagliate.";
+  if (m.includes("already registered") || m.includes("already been registered") || m.includes("already exists")) return "Esiste già un account con questa email: usa Accedi.";
+  if (m.includes("password")) return "La password deve avere almeno 6 caratteri.";
+  if (m.includes("email not confirmed")) return "Account non confermato: in Supabase va spenta la conferma via email.";
+  if (m.includes("invalid") && m.includes("email")) return "Controlla l'indirizzo email.";
+  return "Non è stato possibile entrare. Riprova tra poco.";
+};
+
+function showLogin(mode) {
+  if (S.user && !S.user.is_anonymous) { location.hash = S.profile ? (S.after || "#/") : "#/profilo"; return; }
+  const signup = mode === "signup";
+  view.innerHTML = `<div class="narrow"><h2>${signup ? "Crea il tuo account" : "Accedi a Fixo"}</h2>
+    <p class="mut">${signup ? "Ti servono solo email e password. Così il tuo account funziona su ogni telefono." : "Entra con email e password."}</p>
+    <form class="f" id="f-login">
+      ${signup ? `<label>Il tuo nome<input name="name" required maxlength="40" autocomplete="name" placeholder="Es. Marco R."><span class="small mut" style="font-weight:400">Lo vedono gli altri negli annunci.</span></label>` : ""}
+      <label>Email<input name="email" type="email" required autocomplete="email" autocapitalize="off" placeholder="nome@esempio.ch"></label>
+      <label>Password<input name="password" type="password" required minlength="6" autocomplete="${signup ? "new-password" : "current-password"}" placeholder="Almeno 6 caratteri"></label>
+      <p class="err" id="login-err" hidden></p>
+      <div><button class="btn p" type="submit">${signup ? "Crea account" : "Accedi"}</button></div>
+    </form>
+    <p style="margin-top:20px">${signup ? `Hai già un account? <a href="#/accedi" id="switch">Accedi</a>` : `Sei nuovo? <a href="#/accedi" id="switch">Crea un account</a>`}</p></div>`;
+  $("#switch").onclick = e => { e.preventDefault(); showLogin(signup ? "login" : "signup"); };
   $("#f-login").addEventListener("submit", async e => {
     e.preventDefault();
-    const name = String(new FormData(e.target).get("name")).trim(), btn = e.target.querySelector("button");
-    if (!name) return;
+    const f = new FormData(e.target), btn = e.target.querySelector("button[type=submit]");
+    const email = String(f.get("email")).trim().toLowerCase(), password = String(f.get("password"));
     btn.disabled = true;
-    S.pendingName = name;
-    const { error } = await sb.auth.signInAnonymously();
-    if (error) {
-      S.pendingName = null; btn.disabled = false; console.error(error);
-      const m = $("#login-err"); m.hidden = false;
-      m.textContent = error.status === 429 ? "Troppi accessi di fila da questa rete. Riprova tra un po'." : "Non è stato possibile entrare. Riprova tra poco.";
+    let error;
+    if (signup) {
+      S.pendingName = String(f.get("name")).trim();
+      ({ error } = await sb.auth.signUp({ email, password }));
+    } else {
+      ({ error } = await sb.auth.signInWithPassword({ email, password }));
     }
+    if (error) { S.pendingName = null; btn.disabled = false; console.error(error); const m = $("#login-err"); m.hidden = false; m.textContent = authMsg(error); }
     // se va bene, continua in onAuthStateChange
+  });
+}
+
+// Trasforma un vecchio account "solo nome" in un account con email e password
+function upgradeBox() {
+  if (!S.user?.is_anonymous) return "";
+  return `<div class="box hl"><h3>Proteggi il tuo account</h3>
+    <p style="margin:0 0 12px">Ora il tuo account esiste solo su questo telefono. Aggiungi email e password per entrare anche da altri dispositivi e reti, con tutti i tuoi annunci.</p>
+    <form class="f" id="f-up"><label>Email<input name="email" type="email" required autocomplete="email" autocapitalize="off"></label>
+    <label>Password<input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="Almeno 6 caratteri"></label>
+    <p class="err" id="up-err" hidden></p><div><button class="btn p" type="submit">Salva email e password</button></div></form></div>`;
+}
+function bindUpgrade() {
+  const form = $("#f-up"); if (!form) return;
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = new FormData(form), btn = form.querySelector("button"), m = $("#up-err");
+    btn.disabled = true; m.hidden = true;
+    const { data, error } = await sb.auth.updateUser({ email: String(f.get("email")).trim().toLowerCase(), password: String(f.get("password")) });
+    if (error) { btn.disabled = false; m.hidden = false; m.textContent = authMsg(error); console.error(error); return; }
+    if (data?.user && !data.user.is_anonymous) { S.user = data.user; toast("Fatto! Ora puoi accedere da qualsiasi dispositivo."); showMine(); }
+    else { btn.disabled = false; m.hidden = false; m.textContent = "Supabase chiede di confermare l'email: in Supabase va spenta la conferma via email."; }
   });
 }
 
