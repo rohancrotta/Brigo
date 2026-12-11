@@ -1,36 +1,69 @@
 // Fixo.ch — app principale
-// Funziona come sito statico (GitHub Pages) con Supabase come database.
+// Sito statico (GitHub Pages) con Supabase come database, login e foto.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
-const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { flowType: "implicit" } });
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-// ---------- Utilità ----------
+// ---------- Costanti ----------
 const CATS = [["casa","Casa e riparazioni"],["giardino","Giardino"],["edilizia","Edilizia"],["informatica","Informatica"],["pulizie","Pulizie"],["traslochi","Traslochi e trasporti"],["auto","Auto e moto"],["lezioni","Lezioni"],["altro","Altro"]];
-const catName = c => (CATS.find(x => x[0] === c) || [0, "Altro"])[1];
-const STAT = { aperto: ["Aperto", "open"], assegnato: ["Assegnato", ""], completato: ["Completato", "ok"] };
+const ZONES = [["bellinzonese","Bellinzonese"],["locarnese","Locarnese e valli"],["luganese","Luganese"],["mendrisiotto","Mendrisiotto"],["trevalli","Tre Valli"]];
+const SORTS = [["recenti","Più recenti"],["urgenti","Urgenti prima"],["prezzo_alto","Prezzo più alto"],["prezzo_basso","Prezzo più basso"]];
+const KINDS = [["","Tutti"],["cerco","Cercano aiuto"],["offro","Offrono servizi"]];
+const REASONS = [["truffa","Truffa o tentativo di truffa"],["offensivo","Contenuto offensivo"],["spam","Spam o pubblicità"],["altro","Altro"]];
+const NICON = { offerta: "Nuova offerta", accettata: "Offerta accettata", messaggio: "Nuovo messaggio", recensione: "Nuova recensione", controfferta: "Controproposta", ricerca: "Nuovo annuncio per te", richiesta: "Nuova richiesta" };
+const JOB_COLS = "id,owner,kind,title,cat,zone,place,budget,price_unit,status,photos,offer_count,urgent,due_date,expires_at,created_at,accepted_offer";
+
+const label = (list, k, d = "") => (list.find(x => x[0] === k) || [0, d])[1];
+const catName = c => label(CATS, c, "Altro");
+const zoneName = z => label(ZONES, z, "");
 const $ = s => document.querySelector(s);
 const view = $("#view");
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const chf = n => "CHF " + Number(n || 0).toLocaleString("de-CH");
+const price = j => chf(j.budget) + (j.price_unit === "ora" ? "<small>/ora</small>" : "");
 const ago = iso => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (m < 1) return "adesso"; if (m < 60) return m + " min fa";
   const h = Math.round(m / 60); if (h < 24) return h + " h fa";
   const d = Math.round(h / 24); return d === 1 ? "ieri" : d + " giorni fa";
 };
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const dayLabel = s => { if (!s) return ""; const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("it-CH", { weekday: "short", day: "numeric", month: "short" }); };
+const dateLabel = iso => new Date(iso).toLocaleDateString("it-CH", { day: "numeric", month: "long", year: "numeric" });
+const expired = j => j.status === "aperto" && new Date(j.expires_at).getTime() < Date.now();
+const daysLeft = j => Math.ceil((new Date(j.expires_at).getTime() - Date.now()) / 86400000);
 const photoUrl = path => sb.storage.from("foto").getPublicUrl(path).data.publicUrl;
 const stars = r => r ? `<span class="stars" aria-label="${r.avg_stars} stelle su 5">${"★".repeat(Math.round(r.avg_stars))}${"☆".repeat(5 - Math.round(r.avg_stars))}</span> <span class="small mut">(${r.n})</span>` : "";
-function toast(t) { const p = document.createElement("div"); p.className = "toast"; p.textContent = t; document.body.append(p); setTimeout(() => p.remove(), 4000); }
-function fail(e) { console.error(e); toast("Qualcosa non ha funzionato. Riprova tra poco."); }
+const opts = (list, sel, first) => (first ? `<option value="">${first}</option>` : "") + list.map(([k, n]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${n}</option>`).join("");
+const avatar = (p, size = 40) => p?.avatar
+  ? `<img class="av" src="${esc(photoUrl(p.avatar))}" alt="" style="width:${size}px;height:${size}px">`
+  : `<span class="av av-txt" aria-hidden="true" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .42)}px">${esc((p?.name || "?").trim().charAt(0).toUpperCase())}</span>`;
+const heart = on => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21Z"/></svg>`;
+function toast(t) { const p = document.createElement("div"); p.className = "toast"; p.setAttribute("role", "status"); p.textContent = t; document.body.append(p); setTimeout(() => p.remove(), 4000); }
+const IT_ERR = /\b(puoi|offerta|annuncio|lavoro|foto|ricerche|prezzo|riaprire|chiudere|assegnare|controproposta)\b/i;
+function fail(e) { console.error(e); toast(e?.message && IT_ERR.test(e.message) ? e.message : "Qualcosa non ha funzionato. Riprova tra poco."); }
 
 // ---------- Stato ----------
-const S = { user: null, profile: null, ready: false, cat: "", q: "", after: null, thread: null, photos: [] };
+let savedFilters = {};
+try { savedFilters = JSON.parse(localStorage.getItem("fixo-filtri") || "{}"); } catch {}
+const S = {
+  user: null, profile: null, ready: false, after: null, thread: null, photos: [], pendingName: null,
+  f: { kind: savedFilters.kind || "", cat: savedFilters.cat || "", zone: savedFilters.zone || "", sort: savedFilters.sort || "recenti", q: "" },
+  favs: new Set(), mineTab: "annunci"
+};
+const saveFilters = () => { try { localStorage.setItem("fixo-filtri", JSON.stringify({ kind: S.f.kind, cat: S.f.cat, zone: S.f.zone, sort: S.f.sort })); } catch {} };
 
 async function loadProfile() {
   if (!S.user) return null;
-  const { data } = await sb.from("profiles").select("id,name").eq("id", S.user.id).maybeSingle();
+  const { data } = await sb.from("profiles").select("id,name,bio,avatar,zone").eq("id", S.user.id).maybeSingle();
   return data;
+}
+async function loadFavs() {
+  S.favs = new Set();
+  if (!S.user) return;
+  const { data } = await sb.from("favorites").select("job_id");
+  for (const r of data || []) S.favs.add(r.job_id);
 }
 async function ratingsFor(ids) {
   const u = [...new Set(ids.filter(Boolean))];
@@ -39,7 +72,6 @@ async function ratingsFor(ids) {
   return Object.fromEntries((data || []).map(r => [r.user_id, r]));
 }
 
-// Serve accesso e profilo: altrimenti manda al login
 function needAuth() {
   if (!S.user) { S.after = location.hash; location.hash = "#/accedi"; return false; }
   if (!S.profile) { S.after = location.hash; location.hash = "#/profilo"; return false; }
@@ -51,77 +83,141 @@ async function route() {
   if (!S.ready) return;
   const h = location.hash || "#/";
   S.thread = null;
+  view.onclick = null; view.onsubmit = null; view.onchange = null;
   window.scrollTo(0, 0);
+  refreshBadge();
+  let m;
   try {
     if (h === "#/" || h === "#") return showList();
-    if (h === "#/nuovo") return needAuth() && showNew();
+    if (h === "#/nuovo") return needAuth() && showForm(null);
+    if ((m = h.match(/^#\/modifica\/([0-9a-f-]{36})$/))) return needAuth() && showForm(m[1]);
     if (h === "#/miei") return needAuth() && showMine();
     if (h === "#/notifiche") return needAuth() && showNotifs();
     if (h === "#/accedi") return showLogin();
-    if (h === "#/profilo") return S.user ? showProfile() : (location.hash = "#/accedi");
-    const m = h.match(/^#\/a\/([0-9a-f-]{36})$/);
-    if (m) return showDetail(m[1]);
+    if (h === "#/profilo") return S.user ? showProfileEdit() : (location.hash = "#/accedi");
+    if ((m = h.match(/^#\/a\/([0-9a-f-]{36})$/))) return showDetail(m[1]);
+    if ((m = h.match(/^#\/u\/([0-9a-f-]{36})$/))) return showUser(m[1]);
     location.hash = "#/";
   } catch (e) { fail(e); }
 }
 window.addEventListener("hashchange", route);
 
-// ---------- Lista annunci ----------
+// ---------- Schede annuncio ----------
 function jobCard(j, extra = "") {
-  const st = STAT[j.status] || STAT.aperto;
   const ph = (j.photos || [])[0];
-  return `<a class="job ${ph ? "im" : ""}" href="#/a/${esc(j.id)}">${ph ? `<img class="th" src="${esc(photoUrl(ph))}" alt="" loading="lazy">` : ""}
-  <div><h3>${esc(j.title)}</h3><div class="meta">${extra}<span class="tag ${st[1]}">${st[0]}</span><span>${esc(catName(j.cat))}</span><span>${esc(j.place)}</span><span>${j.offer_count} ${j.offer_count === 1 ? "offerta" : "offerte"}</span><span>${ago(j.created_at)}</span></div></div>
-  <div class="price">${chf(j.budget)}</div></a>`;
+  const tags = [];
+  if (expired(j)) tags.push(`<span class="tag">Scaduto</span>`);
+  else if (j.status === "chiuso") tags.push(`<span class="tag">Chiuso</span>`);
+  else if (j.status === "assegnato") tags.push(`<span class="tag">Assegnato</span>`);
+  else if (j.status === "completato") tags.push(`<span class="tag ok">Completato</span>`);
+  if (j.kind === "offro") tags.push(`<span class="tag offro">Offro</span>`);
+  if (j.urgent && j.status === "aperto") tags.push(`<span class="tag urgent">Urgente</span>`);
+  const n = j.offer_count, nl = j.kind === "offro" ? (n === 1 ? "richiesta" : "richieste") : (n === 1 ? "offerta" : "offerte");
+  const fav = S.favs.has(j.id);
+  return `<article class="job ${ph ? "im" : ""}">
+    <a class="jlink" href="#/a/${esc(j.id)}">${ph ? `<img class="th" src="${esc(photoUrl(ph))}" alt="" loading="lazy">` : ""}
+      <div class="jbody"><h3>${esc(j.title)}</h3>
+        <div class="meta">${extra}${tags.join("")}<span>${esc(zoneName(j.zone))} · ${esc(j.place)}</span><span>${esc(catName(j.cat))}</span>${j.due_date && j.kind === "cerco" ? `<span>Entro ${esc(dayLabel(j.due_date))}</span>` : ""}<span>${n} ${nl}</span><span>${ago(j.created_at)}</span></div></div>
+      <div class="price">${price(j)}</div></a>
+    <button class="fav ${fav ? "on" : ""}" data-fav="${esc(j.id)}" aria-pressed="${fav}" aria-label="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}">${heart(fav)}</button>
+  </article>`;
 }
 
+async function toggleFav(btn) {
+  if (!S.user) { S.after = location.hash; location.hash = "#/accedi"; return; }
+  const id = btn.dataset.fav, on = S.favs.has(id);
+  btn.disabled = true;
+  const { error } = on ? await sb.from("favorites").delete().eq("job_id", id) : await sb.from("favorites").insert({ job_id: id });
+  btn.disabled = false;
+  if (error) return fail(error);
+  on ? S.favs.delete(id) : S.favs.add(id);
+  for (const b of document.querySelectorAll(`[data-fav="${CSS.escape(id)}"]`)) {
+    b.classList.toggle("on", !on); b.setAttribute("aria-pressed", String(!on));
+    b.setAttribute("aria-label", !on ? "Togli dai preferiti" : "Aggiungi ai preferiti");
+    b.innerHTML = heart(!on) + (b.dataset.text ? `<span>${!on ? "Salvato" : "Salva"}</span>` : "");
+  }
+  toast(on ? "Tolto dai preferiti" : "Aggiunto ai preferiti");
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-fav]"); if (b) { e.preventDefault(); toggleFav(b); } });
+
+// ---------- Lista annunci ----------
 function showList() {
   view.innerHTML = `<section>
     <div class="intro"><h1>Hai un lavoretto da fare? Chi lo sa fare ti fa un'offerta.</h1>
-    <p>Pubblichi cosa ti serve e quanto offri, ricevi proposte, scegli tu.</p></div>
-    <div class="search"><input id="q" type="search" placeholder="Cerca: finestra, siepe, computer…" aria-label="Cerca annunci" value="${esc(S.q)}"></div>
-    <div class="chips" role="group" aria-label="Categorie">${[["", "Tutte"], ...CATS].map(([k, n]) => `<button class="chip" data-cat="${k}" aria-pressed="${k === S.cat}">${n}</button>`).join("")}</div>
-    <p class="small mut" id="status">Caricamento annunci…</p>
+    <p>Pubblichi cosa ti serve e quanto offri, ricevi proposte, scegli tu. Oppure offri tu un servizio.</p></div>
+    <div class="seg" role="group" aria-label="Tipo di annuncio">${KINDS.map(([k, n]) => `<button data-kind="${k}" aria-pressed="${k === S.f.kind}">${n}</button>`).join("")}</div>
+    <div class="search"><input id="q" type="search" placeholder="Cerca: finestra, siepe, computer…" aria-label="Cerca annunci" value="${esc(S.f.q)}"></div>
+    <div class="filters">
+      <label>Zona<select id="f-zone">${opts(ZONES, S.f.zone, "Tutto il Ticino")}</select></label>
+      <label>Ordina<select id="f-sort">${opts(SORTS, S.f.sort)}</select></label>
+    </div>
+    <div class="chips" role="group" aria-label="Categorie">${[["", "Tutte"], ...CATS].map(([k, n]) => `<button class="chip" data-cat="${k}" aria-pressed="${k === S.f.cat}">${n}</button>`).join("")}</div>
+    <div class="listbar"><p class="small mut" id="status">Caricamento annunci…</p><button class="btn ghost" id="alert-btn">${bellPlus()}Avvisami</button></div>
     <div class="list" id="list"></div></section>`;
   let t;
-  $("#q").addEventListener("input", e => { S.q = e.target.value; clearTimeout(t); t = setTimeout(loadList, 300); });
-  view.querySelector(".chips").addEventListener("click", e => {
-    const b = e.target.closest(".chip"); if (!b) return;
-    S.cat = b.dataset.cat;
-    for (const c of view.querySelectorAll(".chip")) c.setAttribute("aria-pressed", c.dataset.cat === S.cat);
+  $("#q").addEventListener("input", e => { S.f.q = e.target.value; clearTimeout(t); t = setTimeout(loadList, 300); });
+  $("#f-zone").onchange = e => { S.f.zone = e.target.value; saveFilters(); loadList(); };
+  $("#f-sort").onchange = e => { S.f.sort = e.target.value; saveFilters(); loadList(); };
+  view.querySelector(".seg").onclick = e => {
+    const b = e.target.closest("[data-kind]"); if (!b) return;
+    S.f.kind = b.dataset.kind; saveFilters();
+    for (const x of view.querySelectorAll("[data-kind]")) x.setAttribute("aria-pressed", x.dataset.kind === S.f.kind);
     loadList();
-  });
+  };
+  view.querySelector(".chips").onclick = e => {
+    const b = e.target.closest(".chip"); if (!b) return;
+    S.f.cat = b.dataset.cat; saveFilters();
+    for (const c of view.querySelectorAll(".chip")) c.setAttribute("aria-pressed", c.dataset.cat === S.f.cat);
+    loadList();
+  };
+  $("#alert-btn").onclick = saveSearch;
   loadList();
 }
+const bellPlus = () => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
+const cleanQ = q => q.trim().replace(/[,()%*\\.:"'_]/g, " ").replace(/\s+/g, " ").trim();
 
 let listReq = 0;
 async function loadList() {
   const my = ++listReq;
-  let q = sb.from("jobs").select("id,title,cat,place,budget,status,photos,offer_count,created_at")
-    .neq("status", "completato").order("created_at", { ascending: false }).limit(100);
-  if (S.cat) q = q.eq("cat", S.cat);
-  const term = S.q.trim().replace(/[,()%*\\.:"']/g, " ").trim();
+  let q = sb.from("jobs").select(JOB_COLS).eq("status", "aperto").gt("expires_at", new Date().toISOString()).limit(100);
+  if (S.f.kind) q = q.eq("kind", S.f.kind);
+  if (S.f.cat) q = q.eq("cat", S.f.cat);
+  if (S.f.zone) q = q.eq("zone", S.f.zone);
+  const term = cleanQ(S.f.q);
   if (term) q = q.or(`title.ilike.%${term}%,description.ilike.%${term}%,place.ilike.%${term}%`);
+  if (S.f.sort === "prezzo_alto") q = q.order("budget", { ascending: false });
+  else if (S.f.sort === "prezzo_basso") q = q.order("budget", { ascending: true });
+  else if (S.f.sort === "urgenti") q = q.order("urgent", { ascending: false }).order("due_date", { ascending: true, nullsFirst: false });
+  q = q.order("created_at", { ascending: false });
   const { data, error } = await q;
   if (my !== listReq || !$("#list")) return;
   if (error) { $("#status").textContent = "Non riesco a caricare gli annunci. Riprova più tardi."; console.error(error); return; }
-  $("#status").textContent = data.length ? `${data.length} annunci` : "";
+  $("#status").textContent = data.length === 1 ? "1 annuncio" : `${data.length} annunci`;
   $("#list").innerHTML = data.length ? data.map(j => jobCard(j)).join("")
-    : `<div class="empty">Nessun annuncio qui per ora.<br><br><a class="btn p" href="#/nuovo">Pubblica il primo</a></div>`;
+    : `<div class="empty">Nessun annuncio con questi filtri.<br>Tocca <b>Avvisami</b> e ti avvisiamo quando ne arriva uno.<br><br><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></div>`;
 }
+
+async function saveSearch() {
+  if (!needAuth()) return;
+  const term = cleanQ(S.f.q).slice(0, 60);
+  if (!S.f.kind && !S.f.cat && !S.f.zone && !term) { toast("Scegli prima una zona, una categoria o scrivi cosa cerchi"); return; }
+  const { error } = await sb.from("saved_searches").insert({ kind: S.f.kind || null, cat: S.f.cat || null, zone: S.f.zone || null, q: term || null });
+  if (error) return fail(error);
+  toast("Fatto! Ti avvisiamo sulla campanella quando arriva un annuncio così");
+}
+const searchLabel = s => [s.kind ? label(KINDS, s.kind) : "", s.cat ? catName(s.cat) : "", s.zone ? zoneName(s.zone) : "", s.q ? `«${s.q}»` : ""].filter(Boolean).join(" · ");
 
 // ---------- Dettaglio annuncio ----------
 async function showDetail(id) {
   view.innerHTML = `<a class="back" href="#/">← Annunci</a><p class="mut">Caricamento…</p>`;
-  const { data: j, error } = await sb.from("jobs").select("*, profiles(name)").eq("id", id).maybeSingle();
+  const { data: j, error } = await sb.from("jobs").select("*, profiles(id,name,avatar)").eq("id", id).maybeSingle();
   if (error) throw error;
   if (!j) { view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Questo annuncio non c'è più.</div>`; return; }
 
-  const me = S.user?.id;
-  const mine = me && j.owner === me;
+  const me = S.user?.id, mine = me && j.owner === me, offro = j.kind === "offro", exp = expired(j);
   let offers = [];
   if (me) {
-    const r = await sb.from("offers").select("*, profiles(name)").eq("job_id", id).order("price");
+    const r = await sb.from("offers").select("*, profiles(id,name,avatar)").eq("job_id", id).order("price");
     if (r.error) throw r.error;
     offers = r.data;
   }
@@ -129,64 +225,114 @@ async function showDetail(id) {
   const R = await ratingsFor([j.owner, ...offers.map(o => o.by_user)]);
   const acc = offers.find(o => o.id === j.accepted_offer);
   const myOffer = offers.find(o => o.by_user === me);
-  const st = STAT[j.status] || STAT.aperto;
-  const owner = j.profiles?.name || "Utente";
+  const owner = j.profiles || { name: "Utente" };
+  const fav = S.favs.has(j.id);
+
+  const tags = [];
+  if (exp) tags.push(`<span class="tag">Scaduto</span>`);
+  else tags.push({ aperto: `<span class="tag open">Aperto</span>`, assegnato: `<span class="tag">Assegnato</span>`, completato: `<span class="tag ok">Completato</span>`, chiuso: `<span class="tag">Chiuso</span>` }[j.status] || "");
+  if (offro) tags.push(`<span class="tag offro">Offro un servizio</span>`);
+  if (j.urgent && j.status === "aperto") tags.push(`<span class="tag urgent">Urgente</span>`);
 
   let h = `<a class="back" href="#/">← Annunci</a>
-  <div class="d-head"><div><span class="tag ${st[1]}">${st[0]}</span><h2>${esc(j.title)}</h2></div>
-    <div><div class="small mut" style="text-align:end">offre</div><div class="price">${chf(j.budget)}</div></div></div>
+  <div class="d-head"><div><div class="tags">${tags.join("")}</div><h2>${esc(j.title)}</h2></div>
+    <div class="d-price"><div class="small mut">${offro ? "tariffa" : "offre"}</div><div class="price">${price(j)}</div></div></div>
   ${(j.photos || []).length ? `<div class="gal">${j.photos.map((p, i) => `<button data-zoom="${esc(photoUrl(p))}" aria-label="Ingrandisci foto ${i + 1}"><img src="${esc(photoUrl(p))}" alt="Foto ${i + 1} dell'annuncio"></button>`).join("")}</div>` : ""}
   <p class="d-body">${esc(j.description)}</p>
-  <div class="facts"><span><b>Categoria:</b> ${esc(catName(j.cat))}</span><span><b>Dove:</b> ${esc(j.place)}</span><span><b>Pagamento:</b> ${esc(j.pay)}</span><span><b>Pubblicato da:</b> ${esc(owner)} ${stars(R[j.owner])}</span><span class="mut">${ago(j.created_at)}</span></div>`;
+  <div class="facts">
+    <span><b>Dove:</b> ${esc(j.place)}, ${esc(zoneName(j.zone))}</span>
+    <span><b>Categoria:</b> ${esc(catName(j.cat))}</span>
+    ${j.due_date && !offro ? `<span><b>Entro:</b> ${esc(dayLabel(j.due_date))}</span>` : ""}
+    <span><b>Pagamento:</b> ${esc(j.pay)}</span>
+  </div>
+  <a class="person" href="#/u/${esc(j.owner)}">${avatar(owner, 44)}<span><b>${esc(owner.name)}</b> ${stars(R[j.owner])}<br><span class="small mut">Pubblicato ${ago(j.created_at)}${j.updated_at ? " · modificato " + ago(j.updated_at) : ""}</span></span></a>
+  <div class="d-actions"><button class="btn ghost fav-btn ${fav ? "on" : ""}" data-fav="${esc(j.id)}" data-text="1" aria-pressed="${fav}" aria-label="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}">${heart(fav)}<span>${fav ? "Salvato" : "Salva"}</span></button>
+    <button class="btn ghost" data-act="share">Condividi</button></div>`;
 
   if (mine) {
+    const left = daysLeft(j);
+    h += `<div class="box owner-box"><h3>Il tuo annuncio</h3>
+      <p class="small mut" style="margin:0 0 10px">${j.status === "aperto" ? (exp ? "È scaduto e non compare più tra gli annunci." : `Visibile ancora ${left} ${left === 1 ? "giorno" : "giorni"}.`) : j.status === "chiuso" ? "L'hai chiuso: non compare tra gli annunci." : ""}</p>
+      <div class="row-btns">
+        ${j.status === "aperto" ? `<a class="btn" href="#/modifica/${esc(j.id)}">Modifica</a>` : ""}
+        ${j.status === "aperto" && (exp || left <= 7) ? `<button class="btn p" data-act="renew">Rinnova 30 giorni</button>` : ""}
+        ${j.status === "aperto" ? `<button class="btn" data-act="close">Chiudi annuncio</button>` : ""}
+        ${j.status === "chiuso" ? `<button class="btn p" data-act="reopen">Riapri</button>` : ""}
+        <button class="btn" data-act="delete">Elimina</button>
+      </div></div>`;
     if (acc) {
       h += `<div class="box hl"><h3>Hai scelto ${esc(acc.profiles?.name)} per ${chf(acc.price)}</h3>
         <p style="margin:0 0 12px">Accordatevi in chat su giorno, ora e pagamento (${esc(j.pay)}).</p>
         ${j.status === "assegnato" ? `<button class="btn p" data-act="done">Lavoro completato</button>` : ""}</div>`;
       if (j.status === "completato" && !rev) h += reviewForm(acc);
-      h += threadBox(acc, owner);
+      h += threadBox(acc, owner.name);
     }
-    h += `<div class="box"><h3>Offerte ricevute (${offers.length})</h3>${offers.length ? offers.map(o => `
-      <div class="offer"><div><b>${esc(o.profiles?.name)}</b> ${stars(R[o.by_user])}<div class="small mut">${ago(o.created_at)}</div>
-        ${o.message ? `<div style="margin-top:4px;white-space:pre-wrap">${esc(o.message)}</div>` : ""}</div>
-        <div class="price">${chf(o.price)}</div>
-        <div class="acts">${o.id !== j.accepted_offer ? `<button class="btn" data-act="chat" data-offer="${esc(o.id)}">Messaggi</button>` : `<span class="tag ok">Scelta</span>`}
-        ${j.status === "aperto" ? `<button class="btn p" data-act="accept" data-offer="${esc(o.id)}">Accetta</button>` : ""}</div></div>`).join("")
-      : `<p class="mut" style="margin:0">Ancora nessuna offerta.</p>`}</div>
-      <div id="side-thread"></div>
-      <p><button class="btn" data-act="delete">Elimina annuncio</button></p>`;
+    h += `<div class="box"><h3>${offro ? "Richieste ricevute" : "Offerte ricevute"} (${offers.length})</h3>${offers.length ? offers.map(o => offerRow(o, j, R)).join("")
+      : `<p class="mut" style="margin:0">${offro ? "Ancora nessuna richiesta." : "Ancora nessuna offerta."}</p>`}</div>
+      <div id="side-thread"></div>`;
   } else if (myOffer) {
     const won = j.accepted_offer === myOffer.id;
-    h += `<div class="box ${won ? "hl" : ""}"><h3>${won ? `${esc(owner)} ha scelto la tua offerta!` : "La tua offerta"}: ${chf(myOffer.price)}</h3>
+    h += `<div class="box ${won ? "hl" : ""}">`;
+    if (offro) h += `<h3>Hai contattato ${esc(owner.name)}</h3><p style="margin:0">Scrivetevi qui sotto per accordarvi.</p>`;
+    else {
+      h += `<h3>${won ? `${esc(owner.name)} ha scelto la tua offerta!` : "La tua offerta"}: ${chf(myOffer.price)}</h3>
       <p style="margin:0">${won ? `Accordatevi in chat su quando venire. Pagamento: ${esc(j.pay)}, direttamente tra voi.`
-        : j.status === "aperto" ? `In attesa di risposta. Puoi scrivere a ${esc(owner)} qui sotto.` : "Il cliente ha scelto un'altra offerta."}</p>
-      ${j.status === "aperto" ? `<p style="margin:12px 0 0"><button class="btn" data-act="withdraw" data-offer="${esc(myOffer.id)}">Ritira offerta</button></p>` : ""}</div>`
-      + threadBox(myOffer, owner);
-  } else if (j.status === "aperto") {
-    h += !me ? `<div class="box hl"><h3>Lo sai fare?</h3><p style="margin:0 0 12px">Accedi per fare un'offerta e scrivere a ${esc(owner)}.</p><a class="btn p" href="#/accedi" data-after="#/a/${esc(j.id)}">Accedi</a></div>`
-      : `<div class="box hl"><h3>Lo sai fare? Fai un'offerta</h3><form class="f" data-form="offer">
+        : j.status === "aperto" ? `In attesa di risposta. Puoi scrivere a ${esc(owner.name)} qui sotto.` : "Il cliente ha scelto un'altra offerta o ha chiuso l'annuncio."}</p>`;
+      if (myOffer.counter_price && j.status === "aperto") h += `<div class="counter"><p><b>${esc(owner.name)} ti propone ${chf(myOffer.counter_price)}</b> invece di ${chf(myOffer.price)}.</p>
+        <div class="row-btns"><button class="btn p" data-act="counter-yes" data-offer="${esc(myOffer.id)}" data-price="${myOffer.counter_price}">Accetta ${chf(myOffer.counter_price)}</button><button class="btn" data-act="counter-no" data-offer="${esc(myOffer.id)}">Rifiuta</button></div></div>`;
+      if (j.status === "aperto" && !exp) h += `<details class="more"><summary>Cambia o ritira la tua offerta</summary>
+        <form class="f inline" data-form="reprice" data-offer="${esc(myOffer.id)}"><label>Nuovo prezzo (CHF)<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${myOffer.price}"></label><button class="btn" type="submit">Aggiorna</button></form>
+        <p style="margin:12px 0 0"><button class="btn" data-act="withdraw" data-offer="${esc(myOffer.id)}">Ritira offerta</button></p></details>`;
+    }
+    h += `</div>` + threadBox(myOffer, owner.name);
+  } else if (j.status === "aperto" && !exp) {
+    if (!me) h += `<div class="box hl"><h3>${offro ? "Ti serve questo servizio?" : "Lo sai fare?"}</h3><p style="margin:0 0 12px">Accedi per ${offro ? "contattare" : "fare un'offerta e scrivere a"} ${esc(owner.name)}.</p><a class="btn p" href="#/accedi" data-after="#/a/${esc(j.id)}">Accedi o crea un account</a></div>`;
+    else if (offro) h += `<div class="box hl"><h3>Contatta ${esc(owner.name)}</h3><form class="f" data-form="offer">
+        <label>Cosa ti serve<textarea name="message" required maxlength="600" placeholder="Es. 2 ore di ripetizioni a settimana per mio figlio, terza media"></textarea></label>
+        <label>Il tuo budget (CHF${j.price_unit === "ora" ? " all'ora" : ""})<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${Number(j.budget) || ""}"></label>
+        <div><button class="btn p" type="submit">Invia richiesta</button></div></form></div>`;
+    else h += `<div class="box hl"><h3>Lo sai fare? Fai un'offerta</h3><form class="f" data-form="offer">
         <label>Il tuo prezzo (CHF)<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${Number(j.budget) || ""}"></label>
         <label>Messaggio<textarea name="message" maxlength="600" placeholder="Esperienza, quando puoi venire, se porti tu il materiale…"></textarea></label>
         <div><button class="btn p" type="submit">Invia offerta</button></div></form></div>`;
-  } else h += `<div class="box"><p style="margin:0" class="mut">Questo lavoro è già stato assegnato.</p></div>`;
+  } else h += `<div class="box"><p style="margin:0" class="mut">${exp ? "Questo annuncio è scaduto." : j.status === "chiuso" ? "Questo annuncio è stato chiuso." : "Questo lavoro è già stato assegnato."}</p></div>`;
 
+  if (me && !mine) h += reportBox({ job_id: j.id }, "Segnala questo annuncio");
   view.innerHTML = h;
   for (const th of view.querySelectorAll("[data-thread]")) loadThread(th.dataset.thread);
   if (me) markRead(id);
   bindDetail(j, offers, acc);
 }
 
+function offerRow(o, j, R) {
+  const offro = j.kind === "offro", open = j.status === "aperto" && !expired(j);
+  return `<div class="offer"><a class="person sm" href="#/u/${esc(o.by_user)}">${avatar(o.profiles, 36)}<span><b>${esc(o.profiles?.name)}</b> ${stars(R[o.by_user])}<br><span class="small mut">${ago(o.created_at)}</span></span></a>
+    <div class="price">${chf(o.price)}</div>
+    ${o.message ? `<div class="omsg">${esc(o.message)}</div>` : ""}
+    ${o.counter_price && open ? `<div class="omsg small"><b>Hai proposto ${chf(o.counter_price)}</b>, in attesa di risposta.</div>` : ""}
+    <div class="acts">${o.id !== j.accepted_offer ? `<button class="btn" data-act="chat" data-offer="${esc(o.id)}">Messaggi</button>` : `<span class="tag ok">Scelta</span>`}
+      ${!offro && open ? `<button class="btn p" data-act="accept" data-offer="${esc(o.id)}">Accetta</button>
+      <button class="btn" data-act="counter" data-offer="${esc(o.id)}">Proponi un prezzo</button>` : ""}</div>
+    <form class="f inline counter-form" data-form="counter" data-offer="${esc(o.id)}" hidden><label>Il tuo prezzo (CHF)<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${o.counter_price || ""}"></label><button class="btn p" type="submit">Invia</button></form>
+  </div>`;
+}
+
 function threadBox(o, ownerName) {
   const other = o.by_user === S.user?.id ? ownerName : o.profiles?.name;
   return `<div class="box"><h3>Messaggi con ${esc(other)}</h3><div class="thread" data-thread="${esc(o.id)}"><p class="small mut" style="margin:0">Caricamento…</p></div>
-    <form class="f send" data-form="msg" data-offer="${esc(o.id)}"><input name="body" required maxlength="800" placeholder="Scrivi un messaggio…" aria-label="Messaggio"><button class="btn p" type="submit">Invia</button></form></div>`;
+    <form class="f send" data-form="msg" data-offer="${esc(o.id)}"><input name="body" required maxlength="800" placeholder="Scrivi un messaggio…" aria-label="Messaggio" autocomplete="off"><button class="btn p" type="submit">Invia</button></form></div>`;
 }
 function reviewForm(acc) {
   return `<div class="box"><h3>Com'è andata con ${esc(acc.profiles?.name)}?</h3><form class="f" data-form="review">
     <div class="radios">${[5, 4, 3, 2, 1].map(n => `<label><input type="radio" name="stars" value="${n}" ${n === 5 ? "checked" : ""}> ${"★".repeat(n)}</label>`).join("")}</div>
     <label>Commento<textarea name="body" maxlength="400" placeholder="Puntuale, preciso, lavoro fatto bene…"></textarea></label>
     <div><button class="btn p" type="submit">Lascia recensione</button></div></form></div>`;
+}
+function reportBox(target, text) {
+  return `<details class="report"><summary>${esc(text)}</summary><form class="f" data-form="report" data-target='${esc(JSON.stringify(target))}'>
+    <label>Motivo<select name="reason" required>${opts(REASONS, "", "Scegli…")}</select></label>
+    <label>Dettagli (facoltativo)<textarea name="note" maxlength="500" placeholder="Cosa non va?"></textarea></label>
+    <div><button class="btn" type="submit">Invia segnalazione</button></div></form></details>`;
 }
 
 async function loadThread(offerId) {
@@ -197,6 +343,13 @@ async function loadThread(offerId) {
   el.innerHTML = data.length ? data.map(m => `<div class="msg ${m.sender === S.user?.id ? "me" : ""}"><small>${esc(m.profiles?.name)} · ${ago(m.created_at)}</small>${esc(m.body)}</div>`).join("")
     : `<p class="small mut" style="margin:0">Nessun messaggio. Scrivi per chiedere dettagli o accordarvi.</p>`;
   el.scrollTop = el.scrollHeight;
+}
+
+async function setJob(j, patch, msg) {
+  const { error } = await sb.from("jobs").update(patch).eq("id", j.id);
+  if (error) throw error;
+  if (msg) toast(msg);
+  showDetail(j.id);
 }
 
 function bindDetail(j, offers, acc) {
@@ -216,25 +369,34 @@ function bindDetail(j, offers, acc) {
         $("#side-thread").innerHTML = threadBox(o, j.profiles?.name);
         loadThread(o.id);
         $("#side-thread").scrollIntoView({ behavior: "smooth", block: "start" });
-      } else if (a === "accept") {
+      } else if (a === "counter") {
+        const f = b.closest(".offer").querySelector(".counter-form"); f.hidden = !f.hidden; if (!f.hidden) f.querySelector("input").focus();
+      } else if (a === "share") {
+        const url = location.href;
+        try { if (navigator.share) await navigator.share({ title: j.title, url }); else { await navigator.clipboard.writeText(url); toast("Link copiato"); } }
+        catch (err) { if (err?.name !== "AbortError") toast("Copia il link dalla barra degli indirizzi"); }
+      } else if (a === "accept") { b.disabled = true; await setJob(j, { status: "assegnato", accepted_offer: b.dataset.offer }, "Offerta accettata"); }
+      else if (a === "done") { b.disabled = true; await setJob(j, { status: "completato" }, "Ottimo! Ora lascia una recensione"); }
+      else if (a === "close") { if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tocca di nuovo per chiudere"; return; } b.disabled = true; await setJob(j, { status: "chiuso" }, "Annuncio chiuso"); }
+      else if (a === "reopen") { b.disabled = true; await setJob(j, { status: "aperto" }, "Annuncio riaperto per 30 giorni"); }
+      else if (a === "renew") { b.disabled = true; await setJob(j, { expires_at: new Date(Date.now() + 30 * 86400000).toISOString() }, "Annuncio rinnovato per 30 giorni"); }
+      else if (a === "counter-yes" || a === "counter-no") {
         b.disabled = true;
-        const { error } = await sb.from("jobs").update({ status: "assegnato", accepted_offer: b.dataset.offer }).eq("id", j.id);
-        if (error) throw error; showDetail(j.id);
-      } else if (a === "done") {
-        b.disabled = true;
-        const { error } = await sb.from("jobs").update({ status: "completato" }).eq("id", j.id);
-        if (error) throw error; showDetail(j.id);
+        const patch = a === "counter-yes" ? { price: Number(b.dataset.price), counter_price: null } : { counter_price: null };
+        const { error } = await sb.from("offers").update(patch).eq("id", b.dataset.offer);
+        if (error) throw error;
+        toast(a === "counter-yes" ? "Prezzo accettato" : "Controproposta rifiutata"); showDetail(j.id);
       } else if (a === "withdraw") {
-        if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tocca di nuovo per confermare"; return; }
+        if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tocca di nuovo per ritirarla"; return; }
         const { error } = await sb.from("offers").delete().eq("id", b.dataset.offer);
-        if (error) throw error; showDetail(j.id);
+        if (error) throw error; toast("Offerta ritirata"); showDetail(j.id);
       } else if (a === "delete") {
         if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tocca di nuovo per eliminare"; return; }
         b.disabled = true;
         const { error } = await sb.from("jobs").delete().eq("id", j.id);
         if (error) throw error;
         if ((j.photos || []).length) await sb.storage.from("foto").remove(j.photos);
-        toast("Annuncio eliminato"); location.hash = "#/";
+        toast("Annuncio eliminato"); location.hash = "#/miei";
       }
     } catch (err) { b.disabled = false; fail(err); }
   };
@@ -244,31 +406,42 @@ function bindDetail(j, offers, acc) {
     const form = e.target, f = new FormData(form), btn = form.querySelector("button[type=submit]");
     btn.disabled = true;
     try {
-      if (form.dataset.form === "offer") {
+      const kind = form.dataset.form;
+      if (kind === "offer") {
         const { error } = await sb.from("offers").insert({ job_id: j.id, price: Number(f.get("price")), message: String(f.get("message") || "").trim() || null });
-        if (error) throw error; toast("Offerta inviata"); showDetail(j.id); return;
+        if (error) throw error; toast(j.kind === "offro" ? "Richiesta inviata" : "Offerta inviata"); showDetail(j.id); return;
       }
-      if (form.dataset.form === "msg") {
+      if (kind === "msg") {
         const body = String(f.get("body")).trim(); if (!body) { btn.disabled = false; return; }
         const { error } = await sb.from("messages").insert({ offer_id: form.dataset.offer, body });
         if (error) throw error; form.reset(); loadThread(form.dataset.offer);
       }
-      if (form.dataset.form === "review") {
+      if (kind === "counter") {
+        const { error } = await sb.from("offers").update({ counter_price: Number(f.get("price")) }).eq("id", form.dataset.offer);
+        if (error) throw error; toast("Proposta inviata"); showDetail(j.id); return;
+      }
+      if (kind === "reprice") {
+        const { error } = await sb.from("offers").update({ price: Number(f.get("price")), counter_price: null }).eq("id", form.dataset.offer);
+        if (error) throw error; toast("Offerta aggiornata"); showDetail(j.id); return;
+      }
+      if (kind === "review") {
         const { error } = await sb.from("reviews").insert({ job_id: j.id, to_user: acc.by_user, stars: Number(f.get("stars")), body: String(f.get("body") || "").trim() || null });
         if (error) throw error; toast("Grazie per la recensione"); showDetail(j.id); return;
       }
+      if (kind === "report") { await sendReport(form, f); return; }
     } catch (err) { fail(err); }
     btn.disabled = false;
   };
 }
 
-// Nuovi messaggi in tempo reale
-sb.channel("chat").on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, p => {
-  if (p.new?.offer_id && p.new.offer_id === S.thread) loadThread(S.thread);
-}).subscribe();
+async function sendReport(form, f) {
+  const target = JSON.parse(form.dataset.target);
+  const { error } = await sb.from("reports").insert({ ...target, reason: f.get("reason"), note: String(f.get("note") || "").trim() || null });
+  if (error) throw error;
+  form.closest("details").outerHTML = `<p class="small mut">Grazie, segnalazione inviata. La controlliamo al più presto.</p>`;
+}
 
 // ---------- Notifiche ----------
-const NICON = { offerta: "Nuova offerta", accettata: "Offerta accettata", messaggio: "Nuovo messaggio", recensione: "Nuova recensione" };
 let notifChannel = null;
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshBadge(); });
 
@@ -306,11 +479,11 @@ async function showNotifs() {
   if (error) throw error;
   const unread = data.filter(n => !n.read).length;
   view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Notifiche</h2>
-    ${unread ? `<p style="margin:0 0 12px"><button class="btn" id="read-all" style="min-height:40px;padding:6px 14px">Segna tutte come lette</button></p>` : ""}
+    ${unread ? `<p style="margin:0 0 12px"><button class="btn" id="read-all">Segna tutte come lette</button></p>` : ""}
     <div class="notifs">${data.length ? data.map(n => `<a class="notif ${n.read ? "" : "new"}" href="${n.job_id ? "#/a/" + esc(n.job_id) : "#/notifiche"}">
       <span class="dot" aria-hidden="true"></span>
       <div><div class="small mut">${esc(NICON[n.kind] || "Avviso")}${n.read ? "" : " · nuova"}</div><div class="nb">${esc(n.body)}</div><div class="when">${ago(n.created_at)}</div></div></a>`).join("")
-      : `<div class="empty">Ancora nessuna notifica. Qui vedrai le offerte, i messaggi e le recensioni che ricevi.</div>`}</div>`;
+      : `<div class="empty">Ancora nessuna notifica. Qui vedrai offerte, messaggi, recensioni e i nuovi annunci delle ricerche che salvi.</div>`}</div>`;
   const ra = $("#read-all");
   if (ra) ra.onclick = async () => {
     ra.disabled = true;
@@ -320,99 +493,179 @@ async function showNotifs() {
   };
 }
 
-// ---------- Nuovo annuncio ----------
-function showNew() {
-  S.photos = [];
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Pubblica un lavoretto</h2>
-  <form class="f" id="f-new" style="padding-bottom:40px">
-    <label>Cosa ti serve<input name="title" required minlength="3" maxlength="80" placeholder="Es. Riparare finestra rotta in cucina"></label>
+// ---------- Nuovo / modifica annuncio ----------
+async function showForm(id) {
+  let j = null;
+  if (id) {
+    view.innerHTML = `<a class="back" href="#/a/${esc(id)}">← Annuncio</a><p class="mut">Caricamento…</p>`;
+    const r = await sb.from("jobs").select("*").eq("id", id).maybeSingle();
+    if (r.error) throw r.error;
+    j = r.data;
+    if (!j || j.owner !== S.user.id) { view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Puoi modificare solo i tuoi annunci.</div>`; return; }
+  }
+  const kind = j?.kind || (S.f.kind === "offro" ? "offro" : "cerco");
+  S.photos = (j?.photos || []).map(p => ({ path: p, url: photoUrl(p) }));
+  const removed = [];
+  view.innerHTML = `<a class="back" href="${j ? "#/a/" + esc(j.id) : "#/"}">← ${j ? "Annuncio" : "Annunci"}</a>
+  <h2 class="page-title">${j ? "Modifica annuncio" : "Pubblica un annuncio"}</h2>
+  <form class="f" id="f-job" style="padding-bottom:40px">
+    ${j ? "" : `<fieldset class="kindpick"><legend>Cosa vuoi fare?</legend>
+      <label><input type="radio" name="kind" value="cerco" ${kind === "cerco" ? "checked" : ""}><span><b>Cerco qualcuno</b><br><span class="small mut">Ho un lavoro da far fare</span></span></label>
+      <label><input type="radio" name="kind" value="offro" ${kind === "offro" ? "checked" : ""}><span><b>Offro un servizio</b><br><span class="small mut">So fare qualcosa e mi propongo</span></span></label></fieldset>`}
+    <label><span id="l-title">${kind === "offro" ? "Che servizio offri" : "Cosa ti serve"}</span><input name="title" required minlength="3" maxlength="80" value="${esc(j?.title || "")}" placeholder="${kind === "offro" ? "Es. Taglio siepi e prati" : "Es. Riparare finestra rotta in cucina"}"></label>
     <div class="row">
-      <label>Categoria<select name="cat" required><option value="">Scegli…</option>${CATS.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label>
-      <label>Località<input name="place" required minlength="2" maxlength="40" placeholder="Es. Sementina"></label>
+      <label>Categoria<select name="cat" required>${opts(CATS, j?.cat || "", "Scegli…")}</select></label>
+      <label>Zona<select name="zone" required>${opts(ZONES, j?.zone || S.profile?.zone || "", "Scegli…")}</select></label>
     </div>
-    <label>Descrizione<textarea name="description" required minlength="5" maxlength="1200" placeholder="Spiega il lavoro, le misure, i tempi, se il materiale c'è già…"></textarea></label>
-    <div style="display:grid;gap:8px"><span style="font-weight:600;font-size:15px">Foto (fino a 4, facoltative)</span>
+    <label>Località<input name="place" required minlength="2" maxlength="40" value="${esc(j?.place || "")}" placeholder="Es. Sementina"></label>
+    <label>Descrizione<textarea name="description" required minlength="5" maxlength="1200" placeholder="${kind === "offro" ? "La tua esperienza, quando sei disponibile, se porti tu l'attrezzatura…" : "Spiega il lavoro, le misure, i tempi, se il materiale c'è già…"}">${esc(j?.description || "")}</textarea></label>
+    <div style="display:grid;gap:8px"><span class="flabel">Foto (fino a 4, facoltative)</span>
       <div class="prev" id="ph-prev"></div>
       <label class="drop" id="ph-drop"><input type="file" id="ph-in" accept="image/*" multiple>+ Aggiungi foto</label></div>
-    <label>Quanto offri (CHF)<input name="budget" type="number" inputmode="numeric" min="1" max="100000" required placeholder="100"></label>
-    <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:15px;margin-bottom:6px">Come preferisci pagare</legend>
-      <div class="radios">
-        <label><input type="radio" name="pay" value="TWINT" checked> TWINT</label>
-        <label><input type="radio" name="pay" value="Contanti"> Contanti</label>
-        <label><input type="radio" name="pay" value="TWINT o contanti"> Indifferente</label>
-      </div></fieldset>
-    <p class="small mut" style="margin:0">Il pagamento avviene direttamente tra te e chi fa il lavoro.</p>
-    <p class="err" id="new-err" hidden></p>
-    <div><button class="btn p" type="submit">Pubblica</button></div>
+    <div class="row">
+      <label><span id="l-budget">${kind === "offro" ? "La tua tariffa (CHF)" : "Quanto offri (CHF)"}</span><input name="budget" type="number" inputmode="numeric" min="1" max="100000" required value="${j?.budget || ""}" placeholder="100"></label>
+      <label>Il prezzo è<select name="price_unit">${opts([["totale", "per tutto il lavoro"], ["ora", "all'ora"]], j?.price_unit || (kind === "offro" ? "ora" : "totale"))}</select></label>
+    </div>
+    <div class="row only-cerco" ${kind === "offro" ? "hidden" : ""}>
+      <label>Entro quando (facoltativo)<input name="due_date" type="date" min="${todayStr()}" value="${esc(j?.due_date || "")}"></label>
+      <label class="check"><input type="checkbox" name="urgent" ${j?.urgent ? "checked" : ""}> È urgente</label>
+    </div>
+    <fieldset style="border:0;padding:0;margin:0"><legend class="flabel" style="margin-bottom:6px">Pagamento</legend>
+      <div class="radios">${["TWINT", "Contanti", "TWINT o contanti"].map(p => `<label><input type="radio" name="pay" value="${p}" ${(j?.pay || "TWINT") === p ? "checked" : ""}> ${p === "TWINT o contanti" ? "Indifferente" : p}</label>`).join("")}</div></fieldset>
+    <p class="small mut" style="margin:0">Il pagamento avviene direttamente tra le persone. L'annuncio resta visibile 30 giorni e puoi rinnovarlo.</p>
+    <p class="err" id="job-err" hidden></p>
+    <div><button class="btn p" type="submit">${j ? "Salva modifiche" : "Pubblica"}</button></div>
   </form>`;
 
+  const form = $("#f-job");
+  form.addEventListener("change", e => {
+    if (e.target.name !== "kind") return;
+    const offro = e.target.value === "offro";
+    $("#l-title").textContent = offro ? "Che servizio offri" : "Cosa ti serve";
+    $("#l-budget").textContent = offro ? "La tua tariffa (CHF)" : "Quanto offri (CHF)";
+    form.querySelector(".only-cerco").hidden = offro;
+    form.price_unit.value = offro ? "ora" : "totale";
+  });
   const drawPrev = () => {
-    $("#ph-prev").innerHTML = S.photos.map((p, i) => `<div><img src="${p.url}" alt="Foto ${i + 1}"><button type="button" data-unph="${i}" aria-label="Togli foto ${i + 1}">×</button></div>`).join("");
+    $("#ph-prev").innerHTML = S.photos.map((p, i) => `<div><img src="${esc(p.url)}" alt="Foto ${i + 1}"><button type="button" data-unph="${i}" aria-label="Togli foto ${i + 1}">×</button></div>`).join("");
     $("#ph-drop").hidden = S.photos.length >= 4;
   };
+  drawPrev();
   $("#ph-in").addEventListener("change", async e => {
     const files = [...e.target.files].filter(f => f.type.startsWith("image/")).slice(0, 4 - S.photos.length);
     e.target.value = "";
-    for (const f of files) { const blob = await shrink(f); S.photos.push({ blob, url: URL.createObjectURL(blob) }); }
+    for (const f of files) { const blob = await shrink(f, 1600); S.photos.push({ blob, url: URL.createObjectURL(blob) }); }
     drawPrev();
   });
-  $("#ph-prev").addEventListener("click", e => { const b = e.target.closest("[data-unph]"); if (b) { S.photos.splice(Number(b.dataset.unph), 1); drawPrev(); } });
+  $("#ph-prev").addEventListener("click", e => {
+    const b = e.target.closest("[data-unph]"); if (!b) return;
+    const [p] = S.photos.splice(Number(b.dataset.unph), 1);
+    if (p?.path) removed.push(p.path);
+    drawPrev();
+  });
 
-  $("#f-new").addEventListener("submit", async e => {
+  form.addEventListener("submit", async e => {
     e.preventDefault();
-    const f = new FormData(e.target), btn = e.target.querySelector("button[type=submit]"), err = $("#new-err");
+    const f = new FormData(form), btn = form.querySelector("button[type=submit]"), err = $("#job-err");
+    const k = j?.kind || f.get("kind") || "cerco";
     btn.disabled = true; err.hidden = true;
     try {
       const paths = [];
       for (let i = 0; i < S.photos.length; i++) {
+        const p = S.photos[i];
+        if (p.path) { paths.push(p.path); continue; }
         btn.textContent = `Carico foto ${i + 1} di ${S.photos.length}…`;
         const path = `${S.user.id}/${crypto.randomUUID()}.jpg`;
-        const { error } = await sb.storage.from("foto").upload(path, S.photos[i].blob, { contentType: "image/jpeg" });
+        const { error } = await sb.storage.from("foto").upload(path, p.blob, { contentType: "image/jpeg" });
         if (error) throw error;
         paths.push(path);
       }
-      btn.textContent = "Pubblico…";
-      const { data, error } = await sb.from("jobs").insert({
-        title: String(f.get("title")).trim(), cat: f.get("cat"), place: String(f.get("place")).trim(),
-        description: String(f.get("description")).trim(), budget: Number(f.get("budget")), pay: f.get("pay"), photos: paths
-      }).select("id").single();
-      if (error) throw error;
-      location.hash = "#/a/" + data.id;
+      btn.textContent = j ? "Salvo…" : "Pubblico…";
+      const rec = {
+        title: String(f.get("title")).trim(), cat: f.get("cat"), zone: f.get("zone"), place: String(f.get("place")).trim(),
+        description: String(f.get("description")).trim(), budget: Number(f.get("budget")), price_unit: f.get("price_unit"),
+        pay: f.get("pay"), photos: paths,
+        due_date: k === "cerco" ? (f.get("due_date") || null) : null, urgent: k === "cerco" ? f.get("urgent") === "on" : false
+      };
+      let jobId = j?.id;
+      if (j) {
+        const { error } = await sb.from("jobs").update(rec).eq("id", j.id);
+        if (error) throw error;
+        if (removed.length) await sb.storage.from("foto").remove(removed);
+        toast("Modifiche salvate");
+      } else {
+        const { data, error } = await sb.from("jobs").insert({ ...rec, kind: k }).select("id").single();
+        if (error) throw error;
+        jobId = data.id; toast("Annuncio pubblicato");
+      }
+      location.hash = "#/a/" + jobId;
     } catch (x) {
-      console.error(x); btn.disabled = false; btn.textContent = "Pubblica";
-      err.hidden = false; err.textContent = "Non è stato possibile pubblicare. Controlla i campi e la connessione, poi riprova.";
+      console.error(x); btn.disabled = false; btn.textContent = j ? "Salva modifiche" : "Pubblica";
+      err.hidden = false; err.textContent = "Non è stato possibile salvare. Controlla i campi e la connessione, poi riprova.";
     }
   });
 }
 
-// Rimpicciolisce le foto (max 1600 px, JPEG) prima di caricarle
-async function shrink(file) {
+// Rimpicciolisce le foto prima di caricarle
+async function shrink(file, max, square = false) {
   try {
     const bmp = await createImageBitmap(file);
-    const s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    let sx = 0, sy = 0, sw = bmp.width, sh = bmp.height;
+    if (square) { const s = Math.min(sw, sh); sx = (sw - s) / 2; sy = (sh - s) / 2; sw = sh = s; }
+    const s = Math.min(1, max / Math.max(sw, sh));
     const c = document.createElement("canvas");
-    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
-    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    c.width = Math.round(sw * s); c.height = Math.round(sh * s);
+    c.getContext("2d").drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
     return (await new Promise(r => c.toBlob(r, "image/jpeg", 0.82))) || file;
   } catch { return file; }
 }
 
 // ---------- I miei ----------
 async function showMine() {
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">I miei lavoretti</h2><p class="mut">Caricamento…</p>`;
-  const cols = "id,title,cat,place,budget,status,photos,offer_count,created_at,accepted_offer";
-  const [jr, or] = await Promise.all([
-    sb.from("jobs").select(cols).eq("owner", S.user.id).order("created_at", { ascending: false }),
-    sb.from("offers").select(`id,price,jobs!offers_job_id_fkey(${cols})`).eq("by_user", S.user.id).order("created_at", { ascending: false })
-  ]);
-  if (jr.error || or.error) throw jr.error || or.error;
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">I miei lavoretti</h2>
-    <p class="mut" style="margin:0">Ciao ${esc(S.profile.name)}${S.user.email ? ` (${esc(S.user.email)})` : ""} · <a href="#/profilo">cambia nome</a> · <button class="btn" id="logout" style="min-height:36px;padding:4px 12px;white-space:normal">Esci</button></p>
+  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">I miei</h2><p class="mut">Caricamento…</p>`;
+  const tabs = [["annunci", "Annunci"], ["offerte", "Offerte"], ["preferiti", "Preferiti"], ["avvisi", "Avvisi"]];
+  let body = "";
+  const t = S.mineTab;
+  if (t === "annunci") {
+    const { data, error } = await sb.from("jobs").select(JOB_COLS).eq("owner", S.user.id).order("created_at", { ascending: false });
+    if (error) throw error;
+    body = data.length ? data.map(j => jobCard(j)).join("") : `<div class="empty">Nessun annuncio pubblicato.<br><br><a class="btn p" href="#/nuovo">Pubblica il primo</a></div>`;
+  } else if (t === "offerte") {
+    const { data, error } = await sb.from("offers").select(`id,price,counter_price,jobs!offers_job_id_fkey(${JOB_COLS})`).eq("by_user", S.user.id).order("created_at", { ascending: false });
+    if (error) throw error;
+    const rows = data.filter(o => o.jobs);
+    body = rows.length ? rows.map(o => jobCard(o.jobs, `<span><b>${o.jobs.kind === "offro" ? "Richiesta inviata" : "La mia offerta: " + chf(o.price)}</b>${o.jobs.accepted_offer === o.id ? " · scelta!" : ""}${o.counter_price && o.jobs.status === "aperto" ? " · controproposta " + chf(o.counter_price) : ""}</span>`)).join("")
+      : `<div class="empty">Non hai ancora fatto offerte.</div>`;
+  } else if (t === "preferiti") {
+    const { data, error } = await sb.from("favorites").select(`created_at,jobs(${JOB_COLS})`).order("created_at", { ascending: false });
+    if (error) throw error;
+    const rows = data.filter(r => r.jobs);
+    body = rows.length ? rows.map(r => jobCard(r.jobs)).join("") : `<div class="empty">Nessun preferito. Tocca il cuore su un annuncio per salvarlo qui.</div>`;
+  } else {
+    const { data, error } = await sb.from("saved_searches").select("*").order("created_at", { ascending: false });
+    if (error) throw error;
+    body = `<p class="mut" style="margin:0 0 12px">Quando arriva un annuncio che corrisponde, lo vedi sulla campanella. Per crearne uno nuovo scegli i filtri nella pagina degli annunci e tocca <b>Avvisami</b>.</p>`
+      + (data.length ? `<div class="searches">${data.map(s => `<div class="srow"><span>${esc(searchLabel(s))}</span><button class="btn ghost" data-del-search="${esc(s.id)}">Elimina</button></div>`).join("")}</div>`
+        : `<div class="empty">Nessun avviso salvato.</div>`);
+  }
+  const p = S.profile;
+  view.innerHTML = `<a class="back" href="#/">← Annunci</a>
+    <div class="me-head"><a class="person" href="#/u/${esc(S.user.id)}">${avatar(p, 52)}<span><b style="font-size:20px">${esc(p.name)}</b><br><span class="small mut">${S.user.email ? esc(S.user.email) : "Account senza email"}</span></span></a>
+      <div class="row-btns"><a class="btn" href="#/profilo">Modifica profilo</a><button class="btn ghost" id="logout">Esci</button></div></div>
     ${upgradeBox()}
-    <h3 class="sec">Annunci che ho pubblicato</h3><div class="list" style="padding:0">${jr.data.length ? jr.data.map(j => jobCard(j)).join("") : '<div class="empty">Nessun annuncio pubblicato.</div>'}</div>
-    <h3 class="sec">Lavori a cui ho fatto un'offerta</h3><div class="list" style="padding:0 0 24px">${or.data.filter(o => o.jobs).length
-      ? or.data.filter(o => o.jobs).map(o => jobCard(o.jobs, `<span><b>La mia offerta: ${chf(o.price)}</b>${o.jobs.accepted_offer === o.id ? " · scelta!" : ""}</span>`)).join("")
-      : '<div class="empty">Nessuna offerta fatta.</div>'}</div>`;
+    <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === t}">${n}</button>`).join("")}</div>
+    <div class="list" style="padding-top:12px">${body}</div>`;
+  view.onclick = async e => {
+    const tb = e.target.closest("[data-tab]");
+    if (tb) { S.mineTab = tb.dataset.tab; showMine(); return; }
+    const d = e.target.closest("[data-del-search]");
+    if (d) {
+      d.disabled = true;
+      const { error } = await sb.from("saved_searches").delete().eq("id", d.dataset.delSearch);
+      if (error) { d.disabled = false; return fail(error); }
+      toast("Avviso eliminato"); showMine();
+    }
+  };
   bindUpgrade();
   $("#logout").onclick = async e => {
     const b = e.currentTarget;
@@ -421,14 +674,98 @@ async function showMine() {
   };
 }
 
+// ---------- Profilo pubblico ----------
+async function showUser(id) {
+  view.innerHTML = `<a class="back" href="#/">← Annunci</a><p class="mut">Caricamento…</p>`;
+  const [pr, st, jr, rv] = await Promise.all([
+    sb.from("profiles").select("id,name,bio,avatar,zone,created_at").eq("id", id).maybeSingle(),
+    sb.rpc("profile_stats", { u: id }),
+    sb.from("jobs").select(JOB_COLS).eq("owner", id).eq("status", "aperto").gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }),
+    sb.from("reviews").select("stars,body,created_at,profiles!reviews_from_user_fkey(id,name,avatar)").eq("to_user", id).order("created_at", { ascending: false })
+  ]);
+  const p = pr.data;
+  if (!p) { view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Questo profilo non esiste.</div>`; return; }
+  const stats = (st.data || [])[0] || { completed: 0, published: 0 };
+  const revs = rv.data || [];
+  const avg = revs.length ? revs.reduce((s, r) => s + r.stars, 0) / revs.length : 0;
+  const isMe = S.user?.id === id;
+  view.innerHTML = `<a class="back" href="#/">← Annunci</a>
+    <div class="profile-head">${avatar(p, 88)}<div><h2 class="page-title" style="margin:0">${esc(p.name)}</h2>
+      <p class="mut" style="margin:4px 0 0">${p.zone ? esc(zoneName(p.zone)) + " · " : ""}Su Fixo da ${esc(new Date(p.created_at).toLocaleDateString("it-CH", { month: "long", year: "numeric" }))}</p>
+      ${revs.length ? `<p style="margin:6px 0 0">${stars({ avg_stars: avg, n: revs.length })} <b>${avg.toFixed(1)}</b></p>` : ""}</div></div>
+    ${p.bio ? `<p class="d-body">${esc(p.bio)}</p>` : isMe ? `<p class="mut">Aggiungi una descrizione: chi sei, cosa sai fare, da quanti anni.</p>` : ""}
+    <div class="stats"><div><b>${stats.completed}</b><span>${stats.completed === 1 ? "lavoro completato" : "lavori completati"}</span></div><div><b>${revs.length}</b><span>${revs.length === 1 ? "recensione" : "recensioni"}</span></div><div><b>${stats.published}</b><span>${stats.published === 1 ? "annuncio pubblicato" : "annunci pubblicati"}</span></div></div>
+    ${isMe ? `<p><a class="btn" href="#/profilo">Modifica profilo</a></p>` : ""}
+    <h3 class="sec">Annunci attivi</h3><div class="list" style="padding:0">${(jr.data || []).length ? jr.data.map(j => jobCard(j)).join("") : `<p class="mut">Nessun annuncio attivo.</p>`}</div>
+    <h3 class="sec">Recensioni</h3>${revs.length ? `<div class="reviews">${revs.map(r => `<div class="review"><div><span class="stars">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span> <span class="small mut">${esc(r.profiles?.name || "Utente")} · ${ago(r.created_at)}</span></div>${r.body ? `<p>${esc(r.body)}</p>` : ""}</div>`).join("")}</div>` : `<p class="mut">Ancora nessuna recensione.</p>`}
+    ${S.user && !isMe ? reportBox({ reported_user: id }, "Segnala questo utente") : ""}`;
+  view.onsubmit = async e => {
+    e.preventDefault();
+    const form = e.target, btn = form.querySelector("button[type=submit]");
+    btn.disabled = true;
+    try { await sendReport(form, new FormData(form)); } catch (err) { btn.disabled = false; fail(err); }
+  };
+}
+
+// ---------- Modifica profilo ----------
+function showProfileEdit() {
+  const p = S.profile;
+  let newAvatar = null, dropAvatar = false;
+  view.innerHTML = `<div class="narrow"><h2>${p ? "Il tuo profilo" : "Come ti chiami?"}</h2>
+    <p class="mut">È quello che vedono gli altri negli annunci, nelle offerte e sul tuo profilo.</p>
+    <form class="f" id="f-prof">
+      ${p ? `<div class="av-edit"><span id="av-prev">${avatar(p, 72)}</span><div class="row-btns"><label class="btn ghost" style="cursor:pointer">Cambia foto<input type="file" id="av-in" accept="image/*" hidden></label>${p.avatar ? `<button type="button" class="btn ghost" id="av-del">Togli</button>` : ""}</div></div>` : ""}
+      <label>Nome<input name="name" required maxlength="40" value="${esc(p?.name || "")}" placeholder="Es. Marco R."></label>
+      ${p ? `<label>Zona<select name="zone">${opts(ZONES, p.zone || "", "Non indicata")}</select></label>
+      <label>Chi sei e cosa sai fare<textarea name="bio" maxlength="400" placeholder="Es. Giardiniere da 10 anni, lavoro anche il sabato.">${esc(p.bio || "")}</textarea></label>` : ""}
+      <p class="err" id="prof-err" hidden></p>
+      <div><button class="btn p" type="submit">Salva</button></div></form></div>`;
+  const ai = $("#av-in");
+  if (ai) ai.onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    newAvatar = await shrink(f, 512, true); dropAvatar = false;
+    $("#av-prev").innerHTML = `<img class="av" src="${URL.createObjectURL(newAvatar)}" alt="" style="width:72px;height:72px">`;
+  };
+  const ad = $("#av-del");
+  if (ad) ad.onclick = () => { dropAvatar = true; newAvatar = null; $("#av-prev").innerHTML = avatar({ name: p.name }, 72); ad.remove(); };
+  $("#f-prof").addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = new FormData(e.target), btn = e.target.querySelector("button[type=submit]"), err = $("#prof-err");
+    const name = String(f.get("name")).trim();
+    btn.disabled = true; err.hidden = true;
+    try {
+      if (!p) {
+        const { error } = await sb.from("profiles").insert({ id: S.user.id, name });
+        if (error) throw error;
+      } else {
+        const patch = { name, zone: f.get("zone") || null, bio: String(f.get("bio") || "").trim() || null };
+        const old = p.avatar;
+        if (newAvatar) {
+          const path = `${S.user.id}/avatar-${crypto.randomUUID()}.jpg`;
+          const { error } = await sb.storage.from("foto").upload(path, newAvatar, { contentType: "image/jpeg" });
+          if (error) throw error;
+          patch.avatar = path;
+        } else if (dropAvatar) patch.avatar = null;
+        const { error } = await sb.from("profiles").update(patch).eq("id", S.user.id);
+        if (error) throw error;
+        if (old && (newAvatar || dropAvatar)) sb.storage.from("foto").remove([old]);
+      }
+      S.profile = await loadProfile();
+      toast("Profilo salvato");
+      const next = S.after || (p ? "#/u/" + S.user.id : "#/"); S.after = null;
+      location.hash = next === "#/profilo" ? "#/" : next;
+    } catch (x) { console.error(x); btn.disabled = false; err.hidden = false; err.textContent = "Non è stato possibile salvare. Riprova."; }
+  });
+}
+
 // ---------- Accesso ----------
 const authMsg = e => {
   const m = String(e?.message || "").toLowerCase();
   if (e?.status === 429) return "Troppi tentativi di fila. Aspetta qualche minuto e riprova.";
   if (m.includes("invalid login")) return "Email o password sbagliate.";
   if (m.includes("already registered") || m.includes("already been registered") || m.includes("already exists")) return "Esiste già un account con questa email: usa Accedi.";
-  if (m.includes("password")) return "La password deve avere almeno 6 caratteri.";
   if (m.includes("email not confirmed")) return "Supabase chiede di confermare l'email. Va spenta in Supabase: Authentication → Sign In / Providers → Email → Confirm email.";
+  if (m.includes("password")) return "La password deve avere almeno 6 caratteri.";
   if (m.includes("invalid") && m.includes("email")) return "Controlla l'indirizzo email.";
   return "Non è stato possibile entrare. Riprova tra poco.";
 };
@@ -462,11 +799,9 @@ function showLogin(mode) {
       ({ error } = await sb.auth.signInWithPassword({ email, password }));
     }
     if (error) { S.pendingName = null; btn.disabled = false; console.error(error); const m = $("#login-err"); m.hidden = false; m.textContent = authMsg(error); }
-    // se va bene, continua in onAuthStateChange
   });
 }
 
-// Trasforma un vecchio account "solo nome" in un account con email e password
 function upgradeBox() {
   if (!S.user?.is_anonymous) return "";
   return `<div class="box hl"><h3>Proteggi il tuo account</h3>
@@ -488,34 +823,20 @@ function bindUpgrade() {
   });
 }
 
-// Se si arriva da un link email non valido, lo diciamo e si usa il codice
+// Link email non valido (vecchie versioni)
 {
   const q = new URLSearchParams(location.search);
   const hq = new URLSearchParams(location.hash.replace(/^#/, ""));
   if (q.get("error_description") || hq.get("error_description")) {
-    setTimeout(() => toast("Il link non è valido o è scaduto. Chiedine uno nuovo e usa l'ultimo arrivato."), 500);
+    setTimeout(() => toast("Il link non è valido o è scaduto."), 500);
     history.replaceState(null, "", location.pathname + "#/accedi");
   }
 }
 
-function showProfile() {
-  view.innerHTML = `<div class="narrow"><h2>${S.profile ? "Cambia nome" : "Come ti chiami?"}</h2>
-    <p class="mut">È il nome che vedono gli altri negli annunci e nelle offerte. Va bene anche nome e iniziale del cognome.</p>
-    <form class="f" id="f-prof"><label>Nome<input name="name" required maxlength="40" value="${esc(S.profile?.name || "")}" placeholder="Es. Marco R."></label>
-    <div><button class="btn p" type="submit">Salva</button></div></form></div>`;
-  $("#f-prof").addEventListener("submit", async e => {
-    e.preventDefault();
-    const name = String(new FormData(e.target).get("name")).trim(), btn = e.target.querySelector("button");
-    btn.disabled = true;
-    const { error } = S.profile
-      ? await sb.from("profiles").update({ name }).eq("id", S.user.id)
-      : await sb.from("profiles").insert({ id: S.user.id, name });
-    if (error) { btn.disabled = false; fail(error); return; }
-    S.profile = await loadProfile();
-    const next = S.after || "#/"; S.after = null;
-    location.hash = next === "#/profilo" ? "#/" : next;
-  });
-}
+// Nuovi messaggi in tempo reale
+sb.channel("chat").on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, p => {
+  if (p.new?.offer_id && p.new.offer_id === S.thread) loadThread(S.thread);
+}).subscribe();
 
 // ---------- Avvio ----------
 sb.auth.onAuthStateChange((event, session) => {
@@ -531,6 +852,7 @@ sb.auth.onAuthStateChange((event, session) => {
       S.pendingName = null;
       S.profile = await loadProfile();
     }
+    await loadFavs();
     if (S.user && !S.after) { try { S.after = localStorage.getItem("fixo-after"); localStorage.removeItem("fixo-after"); } catch {} }
     S.ready = true;
     watchNotifs();
