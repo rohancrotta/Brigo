@@ -98,7 +98,11 @@ async function route() {
     if ((m = h.match(/^#\/a\/([0-9a-f-]{36})$/))) return showDetail(m[1]);
     if ((m = h.match(/^#\/u\/([0-9a-f-]{36})$/))) return showUser(m[1]);
     location.hash = "#/";
-  } catch (e) { fail(e); }
+  } catch (e) {
+    console.error(e);
+    view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Non è stato possibile caricare questa pagina.<br><br><button class="btn p" id="retry">Riprova</button></div>`;
+    $("#retry").onclick = route;
+  }
 }
 window.addEventListener("hashchange", route);
 
@@ -210,14 +214,14 @@ const searchLabel = s => [s.kind ? label(KINDS, s.kind) : "", s.cat ? catName(s.
 // ---------- Dettaglio annuncio ----------
 async function showDetail(id) {
   view.innerHTML = `<a class="back" href="#/">← Annunci</a><p class="mut">Caricamento…</p>`;
-  const { data: j, error } = await sb.from("jobs").select("*, profiles(id,name,avatar)").eq("id", id).maybeSingle();
+  const { data: j, error } = await sb.from("jobs").select("*, profiles!jobs_owner_fkey(id,name,avatar)").eq("id", id).maybeSingle();
   if (error) throw error;
   if (!j) { view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Questo annuncio non c'è più.</div>`; return; }
 
   const me = S.user?.id, mine = me && j.owner === me, offro = j.kind === "offro", exp = expired(j);
   let offers = [];
   if (me) {
-    const r = await sb.from("offers").select("*, profiles(id,name,avatar)").eq("job_id", id).order("price");
+    const r = await sb.from("offers").select("*, profiles!offers_by_user_fkey(id,name,avatar)").eq("job_id", id).order("price");
     if (r.error) throw r.error;
     offers = r.data;
   }
@@ -338,7 +342,7 @@ function reportBox(target, text) {
 async function loadThread(offerId) {
   const el = view.querySelector(`[data-thread="${CSS.escape(offerId)}"]`); if (!el) return;
   S.thread = offerId;
-  const { data, error } = await sb.from("messages").select("id,sender,body,created_at,profiles(name)").eq("offer_id", offerId).order("created_at");
+  const { data, error } = await sb.from("messages").select("id,sender,body,created_at,profiles!messages_sender_fkey(name)").eq("offer_id", offerId).order("created_at");
   if (error) { el.innerHTML = `<p class="err">Non riesco a caricare i messaggi.</p>`; return; }
   el.innerHTML = data.length ? data.map(m => `<div class="msg ${m.sender === S.user?.id ? "me" : ""}"><small>${esc(m.profiles?.name)} · ${ago(m.created_at)}</small>${esc(m.body)}</div>`).join("")
     : `<p class="small mut" style="margin:0">Nessun messaggio. Scrivi per chiedere dettagli o accordarvi.</p>`;
@@ -637,7 +641,7 @@ async function showMine() {
     body = rows.length ? rows.map(o => jobCard(o.jobs, `<span><b>${o.jobs.kind === "offro" ? "Richiesta inviata" : "La mia offerta: " + chf(o.price)}</b>${o.jobs.accepted_offer === o.id ? " · scelta!" : ""}${o.counter_price && o.jobs.status === "aperto" ? " · controproposta " + chf(o.counter_price) : ""}</span>`)).join("")
       : `<div class="empty">Non hai ancora fatto offerte.</div>`;
   } else if (t === "preferiti") {
-    const { data, error } = await sb.from("favorites").select(`created_at,jobs(${JOB_COLS})`).order("created_at", { ascending: false });
+    const { data, error } = await sb.from("favorites").select(`created_at,jobs!favorites_job_id_fkey(${JOB_COLS})`).order("created_at", { ascending: false });
     if (error) throw error;
     const rows = data.filter(r => r.jobs);
     body = rows.length ? rows.map(r => jobCard(r.jobs)).join("") : `<div class="empty">Nessun preferito. Tocca il cuore su un annuncio per salvarlo qui.</div>`;
