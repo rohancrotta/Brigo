@@ -34,6 +34,10 @@ const dateLabel = iso => new Date(iso).toLocaleDateString("it-CH", { day: "numer
 const expired = j => j.status === "aperto" && new Date(j.expires_at).getTime() < Date.now();
 const daysLeft = j => Math.ceil((new Date(j.expires_at).getTime() - Date.now()) / 86400000);
 // Le immagini degli annunci di esempio stanno nella cartella demo/ del sito
+// Foto nuove: "<id>_m.jpg" (grande) + "<id>_t.jpg" (miniatura leggera per liste e anteprime)
+const thumbPath = path => /_m\.jpg$/.test(path) ? path.replace(/_m\.jpg$/, "_t.jpg") : path;
+const withThumbs = paths => paths.flatMap(p => /_m\.jpg$/.test(p) ? [p, thumbPath(p)] : [p]);
+const thumbUrl = path => photoUrl(thumbPath(path));
 const photoUrl = path => /^demo\/[\w-]+\.jpg$/.test(path) ? path : sb.storage.from("foto").getPublicUrl(path).data.publicUrl;
 const DEMO_TAG = `<span class="tag demo">Esempio</span>`;
 const stars = r => r ? `<span class="stars" aria-label="${r.avg_stars} stelle su 5">${"★".repeat(Math.round(r.avg_stars))}${"☆".repeat(5 - Math.round(r.avg_stars))}</span> <span class="small mut">(${r.n})</span>` : "";
@@ -116,7 +120,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 18;
+const APP_V = 19;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -141,7 +145,7 @@ function jobCard(j, extra = "") {
   const n = j.offer_count, nl = j.kind === "offro" ? (n === 1 ? "richiesta" : "richieste") : (n === 1 ? "offerta" : "offerte");
   const fav = S.favs.has(j.id);
   return `<article class="job ${ph ? "im" : ""}">
-    <a class="jlink" href="#/a/${esc(j.id)}">${ph ? `<img class="th" src="${esc(photoUrl(ph))}" alt="" loading="lazy">` : ""}
+    <a class="jlink" href="#/a/${esc(j.id)}">${ph ? `<img class="th" src="${esc(thumbUrl(ph))}" alt="" loading="lazy">` : ""}
       <div class="jbody"><h3>${esc(j.title)}</h3>
         <div class="meta">${extra}${tags.join("")}<span>${esc(zoneName(j.zone))} · ${esc(j.place)}</span><span>${esc(catName(j.cat))}</span>${j.due_date && j.kind === "cerco" ? `<span>Entro ${esc(dayLabel(j.due_date))}</span>` : ""}<span>${n} ${nl}</span><span>${ago(j.created_at)}</span></div></div>
       <div class="price">${price(j)}</div></a>
@@ -264,7 +268,7 @@ async function showDetail(id) {
   let h = `<a class="back" href="#/">← Annunci</a>
   <div class="d-head"><div><div class="tags">${tags.join("")}</div><h2>${esc(j.title)}</h2></div>
     <div class="d-price"><div class="small mut">${offro ? "tariffa" : "offre"}</div><div class="price">${price(j)}</div></div></div>
-  ${(j.photos || []).length ? `<div class="gal">${j.photos.map((p, i) => `<button data-zoom="${esc(photoUrl(p))}" aria-label="Ingrandisci foto ${i + 1}"><img src="${esc(photoUrl(p))}" alt="Foto ${i + 1} dell'annuncio"></button>`).join("")}</div>` : ""}
+  ${(j.photos || []).length ? `<div class="gal">${j.photos.map((p, i) => `<button data-zoom="${esc(photoUrl(p))}" aria-label="Ingrandisci foto ${i + 1}"><img src="${esc(photoUrl(p))}" alt="Foto ${i + 1} dell'annuncio" loading="lazy"></button>`).join("")}</div>` : ""}
   <p class="d-body">${esc(j.description)}</p>
   <div class="facts">
     <span><b>Dove:</b> ${esc(j.place)}, ${esc(zoneName(j.zone))}</span>
@@ -406,7 +410,7 @@ function bindDetail(j, offers, acc) {
         b.disabled = true;
         const { error } = await sb.from("jobs").delete().eq("id", j.id);
         if (error) throw error;
-        if ((j.photos || []).length) await sb.storage.from("foto").remove(j.photos);
+        if ((j.photos || []).length) await sb.storage.from("foto").remove(withThumbs(j.photos));
         toast("Annuncio eliminato"); location.hash = "#/miei";
       }
     } catch (err) { b.disabled = false; fail(err); }
@@ -511,7 +515,7 @@ async function showNotifs() {
 // ---------- Messaggi ----------
 const chatIcon = () => `<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:-3px"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
 const lockIcon = () => `<svg viewBox="0 0 24 24" aria-hidden="true" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:5px;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
-const thumb = c => c.job_photo ? `<img class="cthumb" src="${esc(photoUrl(c.job_photo))}" alt="">` : `<span class="cthumb ph" aria-hidden="true">${chatIcon()}</span>`;
+const thumb = c => c.job_photo ? `<img class="cthumb" src="${esc(thumbUrl(c.job_photo))}" alt="" loading="lazy">` : `<span class="cthumb ph" aria-hidden="true">${chatIcon()}</span>`;
 function closedReason(c) {
   if (c.can_write) return "";
   if (c.job_status === "chiuso") return "L'annuncio è stato chiuso: la chat è chiusa e non si possono più inviare messaggi.";
@@ -600,7 +604,7 @@ async function showForm(id) {
     if (!j || j.owner !== S.user.id) { view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Puoi modificare solo i tuoi annunci.</div>`; return; }
   }
   const kind = j?.kind || (S.f.kind === "offro" ? "offro" : "cerco");
-  S.photos = (j?.photos || []).map(p => ({ path: p, url: photoUrl(p) }));
+  S.photos = (j?.photos || []).map(p => ({ path: p, url: thumbUrl(p) }));
   const removed = [];
   view.innerHTML = `<a class="back" href="${j ? "#/a/" + esc(j.id) : "#/"}">← ${j ? "Annuncio" : "Annunci"}</a>
   <h2 class="page-title">${j ? "Modifica annuncio" : "Pubblica un annuncio"}</h2>
@@ -648,7 +652,7 @@ async function showForm(id) {
   $("#ph-in").addEventListener("change", async e => {
     const files = [...e.target.files].filter(f => f.type.startsWith("image/")).slice(0, 4 - S.photos.length);
     e.target.value = "";
-    for (const f of files) { const blob = await shrink(f, 1600); S.photos.push({ blob, url: URL.createObjectURL(blob) }); }
+    for (const f of files) { const blob = await shrink(f, 1600); const small = await shrink(blob, 360); S.photos.push({ blob, small, url: URL.createObjectURL(small) }); }
     drawPrev();
   });
   $("#ph-prev").addEventListener("click", e => {
@@ -669,9 +673,12 @@ async function showForm(id) {
         const p = S.photos[i];
         if (p.path) { paths.push(p.path); continue; }
         btn.textContent = `Carico foto ${i + 1} di ${S.photos.length}…`;
-        const path = `${S.user.id}/${crypto.randomUUID()}.jpg`;
-        const { error } = await sb.storage.from("foto").upload(path, p.blob, { contentType: "image/jpeg" });
+        const id = `${S.user.id}/${crypto.randomUUID()}`, path = `${id}_m.jpg`;
+        const opt = { contentType: "image/jpeg", cacheControl: "31536000" };
+        const { error } = await sb.storage.from("foto").upload(path, p.blob, opt);
         if (error) throw error;
+        const t = await sb.storage.from("foto").upload(`${id}_t.jpg`, p.small || p.blob, opt);
+        if (t.error) { await sb.storage.from("foto").remove([path]); throw t.error; }
         paths.push(path);
       }
       btn.textContent = j ? "Salvo…" : "Pubblico…";
@@ -685,7 +692,7 @@ async function showForm(id) {
       if (j) {
         const { error } = await sb.from("jobs").update(rec).eq("id", j.id);
         if (error) throw error;
-        if (removed.length) await sb.storage.from("foto").remove(removed);
+        if (removed.length) await sb.storage.from("foto").remove(withThumbs(removed));
         toast("Modifiche salvate");
       } else {
         const { data, error } = await sb.from("jobs").insert({ ...rec, kind: k }).select("id").single();
