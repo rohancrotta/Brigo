@@ -96,6 +96,8 @@ async function route() {
     if (h === "#/miei") return needAuth() && showMine();
     if (h === "#/impostazioni") return needAuth() && showMine();
     if (h === "#/notifiche") return needAuth() && showNotifs();
+    if (h === "#/password") return showForgot();
+    if (h === "#/codice") { const p = pendingCode(); return p ? showCode(p) : (location.hash = "#/accedi"); }
     if (h === "#/messaggi") return needAuth() && showChats();
     if ((m = h.match(/^#\/chat\/([0-9a-f-]{36})$/))) return needAuth() && showChat(m[1]);
     if (h === "#/accedi") return showLogin();
@@ -780,7 +782,7 @@ async function showMine() {
         const { data, error } = await sb.auth.updateUser({ email });
         if (error) { toast(authMsg(error)); btn.disabled = false; return; }
         if (data?.user?.email === email) { S.user = data.user; toast("Email cambiata"); showMine(); }
-        else { toast("Ti abbiamo mandato un'email per confermare il cambio"); btn.disabled = false; }
+        else showCode({ email, type: "email_change", back: "#/impostazioni" });
         return;
       }
       if (form.dataset.form === "password") {
@@ -910,7 +912,9 @@ const authMsg = e => {
   if (e?.status === 429) return "Troppi tentativi di fila. Aspetta qualche minuto e riprova.";
   if (m.includes("invalid login")) return "Email o password sbagliate.";
   if (m.includes("already registered") || m.includes("already been registered") || m.includes("already exists")) return "Esiste già un account con questa email: usa Accedi.";
-  if (m.includes("email not confirmed")) return "Supabase chiede di confermare l'email. Va spenta in Supabase: Authentication → Sign In / Providers → Email → Confirm email.";
+  if (m.includes("email not confirmed")) return "Devi ancora confermare la tua email: inserisci il codice che ti abbiamo mandato.";
+  if (m.includes("expired") || m.includes("otp") || m.includes("token")) return "Codice sbagliato o scaduto. Controlla o chiedine uno nuovo.";
+  if (m.includes("rate limit") || m.includes("security purposes")) return "Hai già chiesto un codice da poco: aspetta un minuto e riprova.";
   if (m.includes("password")) return "La password deve avere almeno 6 caratteri.";
   if (m.includes("invalid") && m.includes("email")) return "Controlla l'indirizzo email.";
   return "Non è stato possibile entrare. Riprova tra poco.";
@@ -927,6 +931,7 @@ function showLogin(mode) {
       <label>Password<input name="password" type="password" required minlength="6" autocomplete="${signup ? "new-password" : "current-password"}" placeholder="Almeno 6 caratteri"></label>
       <p class="err" id="login-err" hidden></p>
       <div><button class="btn p" type="submit">${signup ? "Crea account" : "Accedi"}</button></div>
+      ${signup ? "" : `<p style="margin:0"><a href="#/password">Password dimenticata?</a></p>`}
     </form>
     <p style="margin-top:20px">${signup ? `Hai già un account? <a href="#/accedi" id="switch">Accedi</a>` : `Sei nuovo? <a href="#/accedi" id="switch">Crea un account</a>`}</p></div>`;
   $("#switch").onclick = e => { e.preventDefault(); showLogin(signup ? "login" : "signup"); };
@@ -939,12 +944,97 @@ function showLogin(mode) {
     if (signup) {
       S.pendingName = String(f.get("name")).trim();
       let data;
-      ({ data, error } = await sb.auth.signUp({ email, password }));
-      if (!error && !data?.session) error = { message: "email not confirmed" };
+      ({ data, error } = await sb.auth.signUp({ email, password, options: { data: { name: S.pendingName } } }));
+      if (!error && !data?.session) { showCode({ email, type: "signup" }); return; }
     } else {
       ({ error } = await sb.auth.signInWithPassword({ email, password }));
+      if (error && /email not confirmed/i.test(error.message || "")) {
+        await sb.auth.resend({ type: "signup", email }).catch(() => {});
+        showCode({ email, type: "signup", again: true }); return;
+      }
     }
     if (error) { S.pendingName = null; btn.disabled = false; console.error(error); const m = $("#login-err"); m.hidden = false; m.textContent = authMsg(error); }
+  });
+}
+
+// ---------- Codici via email (conferma account, password dimenticata, cambio email) ----------
+function pendingCode() { try { return JSON.parse(sessionStorage.getItem("brigo-code") || "null"); } catch { return null; } }
+function setPending(p) { try { p ? sessionStorage.setItem("brigo-code", JSON.stringify(p)) : sessionStorage.removeItem("brigo-code"); } catch {} }
+
+function showCode(p) {
+  setPending(p);
+  if (location.hash !== "#/codice") history.replaceState(null, "", "#/codice");
+  const T = {
+    signup: ["Conferma la tua email", p.again ? "Il tuo account non è ancora confermato. Ti abbiamo appena mandato un nuovo codice a" : "Ti abbiamo mandato un codice a"],
+    recovery: ["Recupera la password", "Se esiste un account con questa email, ti abbiamo mandato un codice a"],
+    email_change: ["Conferma la nuova email", "Ti abbiamo mandato un codice al nuovo indirizzo"],
+  }[p.type];
+  view.innerHTML = `${p.back ? `<a class="back" href="${esc(p.back)}">← Indietro</a>` : ""}<div class="narrow"><h2>${T[0]}</h2>
+    <p class="mut">${T[1]} <b>${esc(p.email)}</b>. Scrivilo qui sotto: vale 1 ora.</p>
+    <form class="f" id="f-code">
+      <label>Codice<input name="code" class="code-in" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9 ]{6,12}" maxlength="12" placeholder="123456"></label>
+      <p class="err" id="code-err" hidden></p>
+      <div><button class="btn p" type="submit">Conferma</button></div>
+    </form>
+    <p class="small mut" style="margin-top:18px">Non trovi l'email? Guarda anche nella cartella spam.<br>
+      <a href="#" id="code-again">Mandami un nuovo codice</a> · <a href="#/accedi" id="code-cancel">Ricomincia</a></p></div>`;
+  const err = $("#code-err");
+  $("#code-cancel").onclick = () => setPending(null);
+  $("#code-again").onclick = async e => {
+    e.preventDefault();
+    const { error } = p.type === "recovery" ? await sb.auth.resetPasswordForEmail(p.email) : await sb.auth.resend({ type: p.type, email: p.email });
+    if (error) { err.hidden = false; err.textContent = authMsg(error); return; }
+    err.hidden = true; toast("Nuovo codice inviato");
+  };
+  $("#f-code").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button"), token = String(new FormData(e.target).get("code")).replace(/\D/g, "");
+    btn.disabled = true; err.hidden = true;
+    if (p.type === "recovery") S.recovering = true;
+    const { data, error } = await sb.auth.verifyOtp({ email: p.email, token, type: p.type === "signup" ? "email" : p.type });
+    if (error) { console.error(error); S.recovering = false; btn.disabled = false; err.hidden = false; err.textContent = authMsg(error); return; }
+    setPending(null);
+    if (p.type === "recovery") { showNewPassword(); return; }
+    if (p.type === "email_change") {
+      if (data?.user) S.user = data.user;
+      toast("Email confermata"); location.hash = p.back || "#/miei"; return;
+    }
+    toast("Email confermata, benvenuto su Brigo!");
+    // l'accesso fa ripartire l'app da sola (onAuthStateChange)
+  });
+  setTimeout(() => $("#f-code input")?.focus(), 50);
+}
+
+function showForgot() {
+  view.innerHTML = `<a class="back" href="#/accedi">← Accedi</a><div class="narrow"><h2>Password dimenticata?</h2>
+    <p class="mut">Scrivi l'email del tuo account: ti mandiamo un codice per sceglierne una nuova.</p>
+    <form class="f" id="f-forgot"><label>Email<input name="email" type="email" required autocomplete="email" autocapitalize="off" placeholder="nome@esempio.ch"></label>
+    <p class="err" id="forgot-err" hidden></p><div><button class="btn p" type="submit">Mandami il codice</button></div></form></div>`;
+  $("#f-forgot").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button"), email = String(new FormData(e.target).get("email")).trim().toLowerCase();
+    btn.disabled = true;
+    const { error } = await sb.auth.resetPasswordForEmail(email);
+    if (error) { btn.disabled = false; const m = $("#forgot-err"); m.hidden = false; m.textContent = authMsg(error); return; }
+    showCode({ email, type: "recovery", back: "#/password" });
+  });
+}
+
+function showNewPassword() {
+  S.recovering = true;
+  view.innerHTML = `<div class="narrow"><h2>Scegli una nuova password</h2>
+    <form class="f" id="f-newpw">
+      <label>Nuova password<input name="p1" type="password" required minlength="6" autocomplete="new-password" placeholder="Almeno 6 caratteri"></label>
+      <label>Ripeti la password<input name="p2" type="password" required minlength="6" autocomplete="new-password"></label>
+      <p class="err" id="newpw-err" hidden></p><div><button class="btn p" type="submit">Salva la password</button></div></form></div>`;
+  $("#f-newpw").addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = new FormData(e.target), btn = e.target.querySelector("button"), m = $("#newpw-err");
+    if (f.get("p1") !== f.get("p2")) { m.hidden = false; m.textContent = "Le due password non coincidono."; return; }
+    btn.disabled = true;
+    const { error } = await sb.auth.updateUser({ password: String(f.get("p1")) });
+    if (error) { btn.disabled = false; m.hidden = false; m.textContent = authMsg(error); return; }
+    S.recovering = false; toast("Password cambiata. Sei dentro!"); location.hash = "#/";
   });
 }
 
@@ -964,8 +1054,8 @@ function bindUpgrade() {
     btn.disabled = true; m.hidden = true;
     const { data, error } = await sb.auth.updateUser({ email: String(f.get("email")).trim().toLowerCase(), password: String(f.get("password")) });
     if (error) { btn.disabled = false; m.hidden = false; m.textContent = authMsg(error); console.error(error); return; }
-    if (data?.user && !data.user.is_anonymous) { S.user = data.user; toast("Fatto! Ora puoi accedere da qualsiasi dispositivo."); showMine(); }
-    else { btn.disabled = false; m.hidden = false; m.textContent = "Supabase chiede di confermare l'email: in Supabase va spenta la conferma via email."; }
+    if (data?.user && !data.user.is_anonymous && data.user.email) { S.user = data.user; toast("Fatto! Ora puoi accedere da qualsiasi dispositivo."); showMine(); }
+    else showCode({ email: String(f.get("email")).trim().toLowerCase(), type: "email_change", back: "#/miei" });
   });
 }
 
@@ -998,8 +1088,9 @@ sb.auth.onAuthStateChange((event, session) => {
     S.user = session?.user ?? null;
     if (S.ready && S.user?.id === was) return;
     S.profile = await loadProfile();
-    if (S.user && !S.profile && S.pendingName) {
-      const { error } = await sb.from("profiles").insert({ id: S.user.id, name: S.pendingName });
+    const startName = S.pendingName || S.user?.user_metadata?.name;
+    if (S.user && !S.profile && startName) {
+      const { error } = await sb.from("profiles").insert({ id: S.user.id, name: String(startName).slice(0, 40) });
       if (error) console.error(error);
       S.pendingName = null;
       S.profile = await loadProfile();
@@ -1008,6 +1099,7 @@ sb.auth.onAuthStateChange((event, session) => {
     if (S.user && !S.after) { try { S.after = localStorage.getItem("fixo-after"); localStorage.removeItem("fixo-after"); } catch {} }
     S.ready = true;
     updateHeader();
+    if (S.recovering) return;
     watchNotifs();
     if (S.user && !S.profile) { if (location.hash !== "#/profilo") { location.hash = "#/profilo"; return; } return route(); }
     if (S.user && S.after) { const n = S.after; S.after = null; if (location.hash !== n) { location.hash = n; return; } }

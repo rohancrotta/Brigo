@@ -242,3 +242,4 @@ details.report form{margin-top:8px}
 .chat-cta{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 @media(max-width:600px){.top .wrap{gap:4px}.bell{width:38px}}
 form.f.send{display:flex;flex-direction:row;align-items:stretch;gap:8px}.f.send input{flex:1;min-width:0}.f.send .btn{flex:0 0 auto}
+.code-in{font-size:28px!important;letter-spacing:.3em;text-align:center;font-weight:700}
