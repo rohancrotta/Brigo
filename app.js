@@ -94,6 +94,7 @@ async function route() {
     if (h === "#/nuovo") return needAuth() && showForm(null);
     if ((m = h.match(/^#\/modifica\/([0-9a-f-]{36})$/))) return needAuth() && showForm(m[1]);
     if (h === "#/miei") return needAuth() && showMine();
+    if (h === "#/impostazioni") return needAuth() && showMine();
     if (h === "#/notifiche") return needAuth() && showNotifs();
     if (h === "#/accedi") return showLogin();
     if (h === "#/profilo") return S.user ? showProfileEdit() : (location.hash = "#/accedi");
@@ -629,10 +630,12 @@ async function shrink(file, max, square = false) {
 
 // ---------- I miei ----------
 async function showMine() {
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Il mio account</h2><p class="mut">Caricamento…</p>`;
+  const inSettings = location.hash === "#/impostazioni";
+  view.innerHTML = inSettings ? `<a class="back" href="#/miei">← Il mio account</a><h2 class="page-title">Impostazioni</h2><p class="mut">Caricamento…</p>`
+    : `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Il mio account</h2><p class="mut">Caricamento…</p>`;
   const tabs = [["annunci", "Annunci"], ["offerte", "Offerte"], ["preferiti", "Preferiti"], ["avvisi", "Avvisi"]];
   let body = "";
-  const t = S.mineTab;
+  const t = inSettings ? "impostazioni" : S.mineTab;
   if (t === "annunci") {
     const { data, error } = await sb.from("jobs").select(JOB_COLS).eq("owner", S.user.id).order("created_at", { ascending: false });
     if (error) throw error;
@@ -668,15 +671,19 @@ async function showMine() {
     </div>`;
   }
   const p = S.profile;
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a>
+  view.innerHTML = inSettings ? `<a class="back" href="#/miei">← Il mio account</a>
+    <h2 class="page-title">Impostazioni</h2>
+    ${upgradeBox()}
+    <div class="list" style="padding-top:4px">${body}</div>
+    <p><a class="btn ghost" href="#/miei">← Torna al mio account</a></p>`
+  : `<a class="back" href="#/">← Annunci</a>
     <h2 class="page-title">Il mio account</h2>
     <div class="me-head">${avatar(p, 64)}<div class="me-info"><b style="font-size:20px">${esc(p.name)}</b><br><span class="small mut">${S.user.email ? esc(S.user.email) : "Account senza email"}${p.zone ? " · " + esc(zoneName(p.zone)) : ""}</span><br><a class="small" href="#/u/${esc(S.user.id)}">Come ti vedono gli altri</a></div></div>
-    <div class="row-btns" style="margin-bottom:14px"><a class="btn" href="#/profilo">Modifica profilo</a><button class="btn ${t === "impostazioni" ? "p" : "ghost"}" data-tab="impostazioni" aria-pressed="${t === "impostazioni"}">${gear()}Impostazioni</button></div>
+    <div class="row-btns" style="margin-bottom:14px"><a class="btn" href="#/profilo">Modifica profilo</a><a class="btn ghost" href="#/impostazioni">${gear()}Impostazioni</a></div>
     ${p.avatar ? "" : `<p class="tip-line">Aggiungi una foto e una breve descrizione: chi ti contatta si fida di più. <a href="#/profilo">Completa il profilo</a></p>`}
     ${upgradeBox()}
-    ${t === "impostazioni" ? `<h3 class="sec" style="margin-top:4px">Impostazioni</h3>` : `<div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === t}">${n}</button>`).join("")}</div>`}
-    <div class="list" style="padding-top:12px">${body}</div>
-    ${t === "impostazioni" ? `<p><button class="btn ghost" data-tab="annunci">← Torna ai miei annunci</button></p>` : ""}`;
+    <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === t}">${n}</button>`).join("")}</div>
+    <div class="list" style="padding-top:12px">${body}</div>`;
   view.onclick = async e => {
     const tb = e.target.closest("[data-tab]");
     if (tb) { S.mineTab = tb.dataset.tab; showMine(); return; }
@@ -779,7 +786,7 @@ async function showUser(id) {
 function showProfileEdit() {
   const p = S.profile;
   let newAvatar = null, dropAvatar = false;
-  view.innerHTML = `<div class="narrow"><h2>${p ? "Il tuo profilo" : "Come ti chiami?"}</h2>
+  view.innerHTML = `${p ? `<a class="back" href="#/miei">← Il mio account</a>` : ""}<div class="narrow"><h2>${p ? "Il tuo profilo" : "Come ti chiami?"}</h2>
     <p class="mut">È quello che vedono gli altri negli annunci, nelle offerte e sul tuo profilo.</p>
     <form class="f" id="f-prof">
       ${p ? `<div class="av-edit"><span id="av-prev">${avatar(p, 72)}</span><div class="row-btns"><label class="btn ghost" style="cursor:pointer">Cambia foto<input type="file" id="av-in" accept="image/*" hidden></label>${p.avatar ? `<button type="button" class="btn ghost" id="av-del">Togli</button>` : ""}</div></div>` : ""}
@@ -787,7 +794,7 @@ function showProfileEdit() {
       ${p ? `<label>Zona<select name="zone">${opts(ZONES, p.zone || "", "Non indicata")}</select></label>
       <label>Chi sei e cosa sai fare<textarea name="bio" maxlength="400" placeholder="Es. Giardiniere da 10 anni, lavoro anche il sabato.">${esc(p.bio || "")}</textarea></label>` : ""}
       <p class="err" id="prof-err" hidden></p>
-      <div><button class="btn p" type="submit">Salva</button></div></form></div>`;
+      <div class="row-btns"><button class="btn p" type="submit">Salva</button>${p ? `<a class="btn ghost" href="#/miei">Annulla</a>` : ""}</div></form></div>`;
   const ai = $("#av-in");
   if (ai) ai.onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -821,7 +828,7 @@ function showProfileEdit() {
       S.profile = await loadProfile();
       updateHeader();
       toast("Profilo salvato");
-      const next = S.after || (p ? "#/u/" + S.user.id : "#/"); S.after = null;
+      const next = S.after || (p ? "#/miei" : "#/"); S.after = null;
       location.hash = next === "#/profilo" ? "#/" : next;
     } catch (x) { console.error(x); btn.disabled = false; err.hidden = false; err.textContent = "Non è stato possibile salvare. Riprova."; }
   });
