@@ -113,6 +113,18 @@ async function route() {
 }
 window.addEventListener("hashchange", route);
 
+// Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
+const APP_V = 17;
+async function checkVersion() {
+  try {
+    const t = await (await fetch("index.html", { cache: "no-store" })).text();
+    const v = +((t.match(/app\.js\?v=(\d+)/) || [])[1] || 0);
+    if (v > APP_V && sessionStorage.getItem("brigo-reload") !== String(v)) { sessionStorage.setItem("brigo-reload", String(v)); location.reload(); }
+  } catch {}
+}
+checkVersion();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
+
 // ---------- Schede annuncio ----------
 function jobCard(j, extra = "") {
   const ph = (j.photos || [])[0];
@@ -929,6 +941,7 @@ function showLogin(mode) {
       ${signup ? `<label>Il tuo nome<input name="name" required maxlength="40" autocomplete="name" placeholder="Es. Marco R."><span class="small mut" style="font-weight:400">Lo vedono gli altri negli annunci.</span></label>` : ""}
       <label>Email<input name="email" type="email" required autocomplete="email" autocapitalize="off" placeholder="nome@esempio.ch"></label>
       <label>Password<input name="password" type="password" required minlength="6" autocomplete="${signup ? "new-password" : "current-password"}" placeholder="Almeno 6 caratteri"></label>
+      ${signup ? `<label>Ripeti la password<input name="password2" type="password" required minlength="6" autocomplete="new-password"></label>` : ""}
       <p class="err" id="login-err" hidden></p>
       <div><button class="btn p" type="submit">${signup ? "Crea account" : "Accedi"}</button></div>
       ${signup ? "" : `<p style="margin:0"><a href="#/password">Password dimenticata?</a></p>`}
@@ -939,6 +952,7 @@ function showLogin(mode) {
     e.preventDefault();
     const f = new FormData(e.target), btn = e.target.querySelector("button[type=submit]");
     const email = String(f.get("email")).trim().toLowerCase(), password = String(f.get("password"));
+    if (signup && password !== String(f.get("password2"))) { const m = $("#login-err"); m.hidden = false; m.textContent = "Le due password non coincidono."; return; }
     btn.disabled = true;
     let error;
     if (signup) {
@@ -1044,6 +1058,7 @@ function upgradeBox() {
     <p style="margin:0 0 12px">Ora il tuo account esiste solo su questo telefono. Aggiungi email e password per entrare anche da altri dispositivi e reti, con tutti i tuoi annunci.</p>
     <form class="f" id="f-up"><label>Email<input name="email" type="email" required autocomplete="email" autocapitalize="off"></label>
     <label>Password<input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="Almeno 6 caratteri"></label>
+    <label>Ripeti la password<input name="password2" type="password" required minlength="6" autocomplete="new-password"></label>
     <p class="err" id="up-err" hidden></p><div><button class="btn p" type="submit">Salva email e password</button></div></form></div>`;
 }
 function bindUpgrade() {
@@ -1051,6 +1066,7 @@ function bindUpgrade() {
   form.addEventListener("submit", async e => {
     e.preventDefault();
     const f = new FormData(form), btn = form.querySelector("button"), m = $("#up-err");
+    if (f.get("password") !== f.get("password2")) { m.hidden = false; m.textContent = "Le due password non coincidono."; return; }
     btn.disabled = true; m.hidden = true;
     const { data, error } = await sb.auth.updateUser({ email: String(f.get("email")).trim().toLowerCase(), password: String(f.get("password")) });
     if (error) { btn.disabled = false; m.hidden = false; m.textContent = authMsg(error); console.error(error); return; }
