@@ -210,3 +210,4 @@ details.report form{margin-top:8px}
 .btn.danger-btn{border-color:#c0300a;color:#c0300a}
 .btn.danger-btn:hover{background:#c0300a;color:#fff}
 @media(max-width:600px){.tabs button{padding:8px 10px;font-size:15px}}
+.rev-job{font-size:14px;font-weight:600;margin-top:4px}.rev-job a{color:inherit}

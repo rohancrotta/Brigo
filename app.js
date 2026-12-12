@@ -756,7 +756,7 @@ async function showUser(id) {
     sb.from("profiles").select("id,name,bio,avatar,zone,created_at,demo").eq("id", id).maybeSingle(),
     sb.rpc("profile_stats", { u: id }),
     sb.from("jobs").select(JOB_COLS).eq("owner", id).eq("status", "aperto").gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }),
-    sb.from("reviews").select("stars,body,created_at,profiles!reviews_from_user_fkey(id,name,avatar)").eq("to_user", id).order("created_at", { ascending: false })
+    sb.from("reviews").select("stars,body,created_at,job_id,job_title,profiles!reviews_from_user_fkey(id,name,avatar)").eq("to_user", id).order("created_at", { ascending: false })
   ]);
   const p = pr.data;
   if (!p) { view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Questo profilo non esiste.</div>`; return; }
@@ -772,7 +772,7 @@ async function showUser(id) {
     <div class="stats"><div><b>${stats.completed}</b><span>${stats.completed === 1 ? "lavoro completato" : "lavori completati"}</span></div><div><b>${revs.length}</b><span>${revs.length === 1 ? "recensione" : "recensioni"}</span></div><div><b>${stats.published}</b><span>${stats.published === 1 ? "annuncio pubblicato" : "annunci pubblicati"}</span></div></div>
     ${isMe ? `<p><a class="btn" href="#/profilo">Modifica profilo</a></p>` : ""}
     <h3 class="sec">Annunci attivi</h3><div class="list" style="padding:0">${(jr.data || []).length ? jr.data.map(j => jobCard(j)).join("") : `<p class="mut">Nessun annuncio attivo.</p>`}</div>
-    <h3 class="sec">Recensioni</h3>${revs.length ? `<div class="reviews">${revs.map(r => `<div class="review"><div><span class="stars">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span> <span class="small mut">${esc(r.profiles?.name || "Utente")} · ${ago(r.created_at)}</span></div>${r.body ? `<p>${esc(r.body)}</p>` : ""}</div>`).join("")}</div>` : `<p class="mut">Ancora nessuna recensione.</p>`}
+    <h3 class="sec">Recensioni</h3>${revs.length ? `<div class="reviews">${revs.map(r => `<div class="review"><div><span class="stars">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span> <span class="small mut">${esc(r.profiles?.name || "Utente")} · ${ago(r.created_at)}</span></div>${r.job_title ? `<div class="rev-job">Lavoro: ${r.job_id ? `<a href="#/a/${esc(r.job_id)}">${esc(r.job_title)}</a>` : esc(r.job_title)}</div>` : ""}${r.body ? `<p>${esc(r.body)}</p>` : ""}</div>`).join("")}</div>` : `<p class="mut">Ancora nessuna recensione.</p>`}
     ${S.user && !isMe && !p.demo ? reportBox({ reported_user: id }, "Segnala questo utente") : ""}`;
   view.onsubmit = async e => {
     e.preventDefault();
