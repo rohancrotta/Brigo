@@ -101,6 +101,8 @@ async function route() {
     if (h === "#/messaggi") return needAuth() && showChats();
     if ((m = h.match(/^#\/chat\/([0-9a-f-]{36})$/))) return needAuth() && showChat(m[1]);
     if (h === "#/accedi") return showLogin();
+    if (h === "#/privacy") return showLegal("privacy");
+    if (h === "#/regole") return showLegal("regole");
     if (h === "#/profilo") return S.user ? showProfileEdit() : (location.hash = "#/accedi");
     if ((m = h.match(/^#\/a\/([0-9a-f-]{36})$/))) return showDetail(m[1]);
     if ((m = h.match(/^#\/u\/([0-9a-f-]{36})$/))) return showUser(m[1]);
@@ -114,7 +116,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 17;
+const APP_V = 18;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -916,6 +918,83 @@ function showProfileEdit() {
       location.hash = next === "#/profilo" ? "#/" : next;
     } catch (x) { console.error(x); btn.disabled = false; err.hidden = false; err.textContent = "Non è stato possibile salvare. Riprova."; }
   });
+}
+
+
+// ---------- Pagine Privacy e Regole ----------
+const GESTORE = "Rohan Crotta, Sementina (Ticino, Svizzera)";
+const CONTATTO = "info@brigo.ch";
+const AGGIORNATO = "12 dicembre 2026";
+function showLegal(kind) {
+  const mail = `<a href="mailto:${CONTATTO}">${CONTATTO}</a>`;
+  const P = {
+    privacy: `<h2>Privacy</h2>
+      <p class="mut">Come Brigo.ch tratta i tuoi dati. Ultimo aggiornamento: ${AGGIORNATO}.</p>
+      <h3>Chi è responsabile</h3>
+      <p>Brigo.ch è gestito da ${GESTORE}. Per qualsiasi domanda sui tuoi dati scrivi a ${mail}.</p>
+      <h3>Quali dati raccogliamo</h3>
+      <ul>
+        <li><b>Account:</b> email e password. La password è salvata solo in forma cifrata: nemmeno noi possiamo leggerla.</li>
+        <li><b>Profilo:</b> il nome che scegli, la foto profilo e la presentazione, se le aggiungi.</li>
+        <li><b>Quello che pubblichi:</b> annunci con foto, luogo e prezzo, offerte, messaggi in chat e recensioni.</li>
+        <li><b>Uso del sito:</b> preferiti, ricerche salvate, notifiche e segnalazioni che fai.</li>
+      </ul>
+      <p>Non chiediamo indirizzo, telefono né dati di pagamento: il pagamento si accorda direttamente tra le persone.</p>
+      <h3>Chi vede cosa</h3>
+      <ul>
+        <li>Annunci, nome, foto profilo, presentazione e recensioni sono <b>pubblici</b>: chiunque visiti il sito li vede.</li>
+        <li>Offerte e chat le vedono <b>solo le due persone coinvolte</b>.</li>
+        <li>La tua email non viene mostrata a nessun altro utente.</li>
+      </ul>
+      <h3>Perché li usiamo</h3>
+      <p>Solo per far funzionare Brigo.ch: farti entrare nel tuo account, mostrare i tuoi annunci, consegnare offerte e messaggi, mandarti i codici di conferma e di recupero password, e controllare le segnalazioni. Non vendiamo i tuoi dati, non mostriamo pubblicità e non usiamo strumenti di tracciamento o statistiche.</p>
+      <h3>Dove sono salvati</h3>
+      <p>Per funzionare Brigo.ch usa alcuni fornitori esterni:</p>
+      <ul>
+        <li><b>Supabase</b>: database, account e foto, su server in Irlanda (UE).</li>
+        <li><b>Resend</b>: invio delle email con i codici, da server in Irlanda (UE).</li>
+        <li><b>GitHub Pages</b>: pubblica le pagine del sito (non riceve i tuoi dati di account).</li>
+        <li><b>jsDelivr</b>: fornisce un componente tecnico del sito; come ogni sito, riceve l'indirizzo IP del tuo dispositivo.</li>
+      </ul>
+      <p>Alcuni di questi fornitori sono società con sede negli Stati Uniti.</p>
+      <h3>Cookie e memoria del browser</h3>
+      <p>Brigo.ch non usa cookie pubblicitari né di statistica. Il browser tiene solo ciò che serve: la sessione per restare connesso e i filtri di ricerca che hai scelto.</p>
+      <h3>Per quanto tempo</h3>
+      <p>I tuoi dati restano finché hai l'account. Puoi cancellare in ogni momento i singoli annunci, oppure tutto l'account da <a href="#/impostazioni">Impostazioni</a>: profilo, annunci con le foto, offerte, messaggi, preferiti e ricerche vengono eliminati. Le recensioni che hai lasciato o ricevuto vengono cancellate insieme all'account.</p>
+      <h3>I tuoi diritti</h3>
+      <p>Secondo la legge svizzera sulla protezione dei dati puoi chiedere quali dati abbiamo su di te, farli correggere o cancellare. Scrivi a ${mail}: ti rispondiamo entro 30 giorni.</p>`,
+    regole: `<h2>Regole di Brigo.ch</h2>
+      <p class="mut">Usando Brigo.ch accetti queste regole. Ultimo aggiornamento: ${AGGIORNATO}.</p>
+      <h3>Cos'è Brigo.ch</h3>
+      <p>Brigo.ch è una bacheca che mette in contatto chi cerca aiuto per un lavoretto e chi lo offre, in Ticino. Brigo.ch non è parte degli accordi tra gli utenti, non svolge i lavori e non garantisce chi li svolge.</p>
+      <h3>Pagamenti</h3>
+      <p>Prezzo, modo di pagamento (TWINT, contanti, bonifico…) e tempi li decidete voi due. Brigo.ch non incassa, non trattiene e non rimborsa nulla. Consiglio: pagate a lavoro fatto e non mandate mai soldi in anticipo a sconosciuti.</p>
+      <h3>Il tuo account</h3>
+      <ul>
+        <li>Usa il tuo nome vero o un nome riconoscibile e un'email tua.</li>
+        <li>Un account a persona. Tieni per te la password.</li>
+        <li>Sei responsabile di quello che pubblichi e di come ti comporti con gli altri.</li>
+      </ul>
+      <h3>Cosa non è permesso</h3>
+      <ul>
+        <li>Lavori illegali, pericolosi o che richiedono permessi che non hai.</li>
+        <li>Truffe, richieste di soldi in anticipo, link sospetti.</li>
+        <li>Offese, minacce, discriminazioni, contenuti sessuali.</li>
+        <li>Pubblicità, spam e annunci copiati più volte.</li>
+        <li>Foto che non sono tue o che mostrano altre persone senza il loro permesso.</li>
+        <li>Dati personali di altri (indirizzi, numeri, documenti) negli annunci.</li>
+      </ul>
+      <h3>Segnalazioni e controlli</h3>
+      <p>Se qualcosa non va, usa "Segnala" sull'annuncio o sul profilo. Brigo.ch può togliere annunci, recensioni o account che non rispettano queste regole, anche senza preavviso.</p>
+      <h3>Assicurazioni, tasse e sicurezza</h3>
+      <p>Chi offre un lavoro si occupa da sé di eventuali assicurazioni, permessi e imposte. Per lavori rischiosi (altezze, impianti elettrici, gas…) rivolgetevi a professionisti.</p>
+      <h3>Responsabilità</h3>
+      <p>Brigo.ch fa il possibile perché il sito funzioni, ma non può garantire che sia sempre disponibile e senza errori. Brigo.ch non risponde di danni nati dagli accordi o dai lavori tra utenti, nei limiti consentiti dalla legge.</p>
+      <h3>Modifiche e contatti</h3>
+      <p>Queste regole possono cambiare: la versione valida è sempre questa pagina. Vale il diritto svizzero. Per domande: ${mail}.</p>`,
+  };
+  view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="narrow legal">${P[kind]}
+    <p class="small mut" style="margin-top:28px">${kind === "privacy" ? `Vedi anche le <a href="#/regole">Regole</a>.` : `Vedi anche la <a href="#/privacy">Privacy</a>.`}</p></div>`;
 }
 
 // ---------- Accesso ----------
