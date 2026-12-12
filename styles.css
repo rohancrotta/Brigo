@@ -211,3 +211,34 @@ details.report form{margin-top:8px}
 .btn.danger-btn:hover{background:#c0300a;color:#fff}
 @media(max-width:600px){.tabs button{padding:8px 10px;font-size:15px}}
 .rev-job{font-size:14px;font-weight:600;margin-top:4px}.rev-job a{color:inherit}
+/* Messaggi */
+.chats{display:grid;gap:8px}
+.chat-row{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px;text-decoration:none;color:var(--ink);background:var(--bg)}
+.chat-row:hover{background:var(--soft)}
+.chat-row.new{border-color:var(--acc);background:#fff7f3}
+.cthumb{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:0 0 56px;background:var(--soft)}
+.cthumb.ph{display:flex;align-items:center;justify-content:center;color:var(--mut)}
+.cthumb.ph svg{margin:0!important}
+.cmain{display:flex;flex-direction:column;min-width:0;flex:1;gap:2px}
+.ctop{display:flex;justify-content:space-between;gap:8px}
+.ctop .when{font-size:13px;color:var(--mut);white-space:nowrap}
+.ctitle{font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cprev{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-row.new .cprev{font-weight:700}
+.ok-txt{color:#1a7f37;font-weight:700}
+.cbadge{min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--acc);color:#fff;font-size:13px;font-weight:800;line-height:24px;text-align:center}
+.chat-page{display:flex;flex-direction:column;gap:10px}
+.chat-head{display:flex;align-items:center;justify-content:space-between}
+.chat-job{display:flex;gap:12px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:14px;text-decoration:none;color:var(--ink)}
+.chat-job:hover{background:var(--soft)}
+.chat-job .cthumb{width:48px;height:48px;flex-basis:48px}
+.private{margin:0;padding:8px 12px;border-radius:10px;background:var(--soft)}
+.thread.big{max-height:none;min-height:200px;padding:8px 0}
+.msg small{margin-top:2px;text-align:right}
+.intro-msg{justify-self:center;max-width:90%;padding:10px 14px;border-radius:12px;border:1px dashed var(--line);background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere}
+.intro-msg div{margin-top:4px}
+.chat-page .send{position:sticky;bottom:0;background:var(--bg);padding:10px 0;border-top:1px solid var(--line)}
+.chat-closed{margin:0;padding:12px 14px;border-radius:12px;background:var(--soft);color:var(--mut);font-weight:600}
+.chat-cta{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+@media(max-width:600px){.top .wrap{gap:4px}.bell{width:38px}}
+form.f.send{display:flex;flex-direction:row;align-items:stretch;gap:8px}.f.send input{flex:1;min-width:0}.f.send .btn{flex:0 0 auto}

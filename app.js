@@ -96,6 +96,8 @@ async function route() {
     if (h === "#/miei") return needAuth() && showMine();
     if (h === "#/impostazioni") return needAuth() && showMine();
     if (h === "#/notifiche") return needAuth() && showNotifs();
+    if (h === "#/messaggi") return needAuth() && showChats();
+    if ((m = h.match(/^#\/chat\/([0-9a-f-]{36})$/))) return needAuth() && showChat(m[1]);
     if (h === "#/accedi") return showLogin();
     if (h === "#/profilo") return S.user ? showProfileEdit() : (location.hash = "#/accedi");
     if ((m = h.match(/^#\/a\/([0-9a-f-]{36})$/))) return showDetail(m[1]);
@@ -273,11 +275,10 @@ async function showDetail(id) {
         <p style="margin:0 0 12px">Accordatevi in chat su giorno, ora e come pagare.</p>
         ${j.status === "assegnato" ? `<button class="btn p" data-act="done">Lavoro completato</button>` : ""}</div>`;
       if (j.status === "completato" && !rev) h += reviewForm(acc);
-      h += threadBox(acc, owner.name);
+      h += chatBox(acc, acc.profiles?.name);
     }
     h += `<div class="box"><h3>${offro ? "Richieste ricevute" : "Offerte ricevute"} (${offers.length})</h3>${offers.length ? offers.map(o => offerRow(o, j, R)).join("")
-      : `<p class="mut" style="margin:0">${offro ? "Ancora nessuna richiesta." : "Ancora nessuna offerta."}</p>`}</div>
-      <div id="side-thread"></div>`;
+      : `<p class="mut" style="margin:0">${offro ? "Ancora nessuna richiesta." : "Ancora nessuna offerta."}</p>`}</div>`;
   } else if (myOffer) {
     const won = j.accepted_offer === myOffer.id;
     h += `<div class="box ${won ? "hl" : ""}">`;
@@ -292,7 +293,7 @@ async function showDetail(id) {
         <form class="f inline" data-form="reprice" data-offer="${esc(myOffer.id)}"><label>Nuovo prezzo (CHF)<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${myOffer.price}"></label><button class="btn" type="submit">Aggiorna</button></form>
         <p style="margin:12px 0 0"><button class="btn" data-act="withdraw" data-offer="${esc(myOffer.id)}">Ritira offerta</button></p></details>`;
     }
-    h += `</div>` + threadBox(myOffer, owner.name);
+    h += `</div>` + chatBox(myOffer, owner.name);
   } else if (j.demo && !mine) {
     h += `<div class="box demo-box"><h3>Annuncio di esempio</h3><p style="margin:0">Questo annuncio serve a mostrare come funziona Brigo, quindi non si possono fare offerte. Pubblica il tuo o cerca tra gli altri annunci.</p><p style="margin:12px 0 0"><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></p></div>`;
   } else if (j.status === "aperto" && !exp) {
@@ -309,7 +310,6 @@ async function showDetail(id) {
 
   if (me && !mine && !j.demo) h += reportBox({ job_id: j.id }, "Segnala questo annuncio");
   view.innerHTML = h;
-  for (const th of view.querySelectorAll("[data-thread]")) loadThread(th.dataset.thread);
   if (me) markRead(id);
   bindDetail(j, offers, acc);
 }
@@ -320,17 +320,17 @@ function offerRow(o, j, R) {
     <div class="price">${chf(o.price)}</div>
     ${o.message ? `<div class="omsg">${esc(o.message)}</div>` : ""}
     ${o.counter_price && open ? `<div class="omsg small"><b>Hai proposto ${chf(o.counter_price)}</b>, in attesa di risposta.</div>` : ""}
-    <div class="acts">${o.id !== j.accepted_offer ? `<button class="btn" data-act="chat" data-offer="${esc(o.id)}">Messaggi</button>` : `<span class="tag ok">Scelta</span>`}
+    <div class="acts">${o.id === j.accepted_offer ? `<span class="tag ok">Scelta</span>` : ""}<a class="btn" href="#/chat/${esc(o.id)}">${chatIcon()}Messaggi</a>
       ${!offro && open ? `<button class="btn p" data-act="accept" data-offer="${esc(o.id)}">Accetta</button>
       <button class="btn" data-act="counter" data-offer="${esc(o.id)}">Proponi un prezzo</button>` : ""}</div>
     <form class="f inline counter-form" data-form="counter" data-offer="${esc(o.id)}" hidden><label>Il tuo prezzo (CHF)<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${o.counter_price || ""}"></label><button class="btn p" type="submit">Invia</button></form>
   </div>`;
 }
 
-function threadBox(o, ownerName) {
-  const other = o.by_user === S.user?.id ? ownerName : o.profiles?.name;
-  return `<div class="box"><h3>Messaggi con ${esc(other)}</h3><div class="thread" data-thread="${esc(o.id)}"><p class="small mut" style="margin:0">Caricamento…</p></div>
-    <form class="f send" data-form="msg" data-offer="${esc(o.id)}"><input name="body" required maxlength="800" placeholder="Scrivi un messaggio…" aria-label="Messaggio" autocomplete="off"><button class="btn p" type="submit">Invia</button></form></div>`;
+function chatBox(o, otherName) {
+  return `<div class="box chat-cta"><div><h3 style="margin:0">Messaggi con ${esc(otherName || "")}</h3>
+    <p class="small mut" style="margin:4px 0 0">${lockIcon()}Chat privata: la vedete solo tu e ${esc(otherName || "l'altra persona")}.</p></div>
+    <a class="btn p" href="#/chat/${esc(o.id)}">${chatIcon()}Apri la chat</a></div>`;
 }
 function reviewForm(acc) {
   return `<div class="box"><h3>Com'è andata con ${esc(acc.profiles?.name)}?</h3><form class="f" data-form="review">
@@ -343,16 +343,6 @@ function reportBox(target, text) {
     <label>Motivo<select name="reason" required>${opts(REASONS, "", "Scegli…")}</select></label>
     <label>Dettagli (facoltativo)<textarea name="note" maxlength="500" placeholder="Cosa non va?"></textarea></label>
     <div><button class="btn" type="submit">Invia segnalazione</button></div></form></details>`;
-}
-
-async function loadThread(offerId) {
-  const el = view.querySelector(`[data-thread="${CSS.escape(offerId)}"]`); if (!el) return;
-  S.thread = offerId;
-  const { data, error } = await sb.from("messages").select("id,sender,body,created_at,profiles!messages_sender_fkey(name)").eq("offer_id", offerId).order("created_at");
-  if (error) { el.innerHTML = `<p class="err">Non riesco a caricare i messaggi.</p>`; return; }
-  el.innerHTML = data.length ? data.map(m => `<div class="msg ${m.sender === S.user?.id ? "me" : ""}"><small>${esc(m.profiles?.name)} · ${ago(m.created_at)}</small>${esc(m.body)}</div>`).join("")
-    : `<p class="small mut" style="margin:0">Nessun messaggio. Scrivi per chiedere dettagli o accordarvi.</p>`;
-  el.scrollTop = el.scrollHeight;
 }
 
 async function setJob(j, patch, msg) {
@@ -374,12 +364,7 @@ function bindDetail(j, offers, acc) {
     const b = e.target.closest("[data-act]"); if (!b) return;
     const a = b.dataset.act;
     try {
-      if (a === "chat") {
-        const o = offers.find(x => x.id === b.dataset.offer);
-        $("#side-thread").innerHTML = threadBox(o, j.profiles?.name);
-        loadThread(o.id);
-        $("#side-thread").scrollIntoView({ behavior: "smooth", block: "start" });
-      } else if (a === "counter") {
+      if (a === "counter") {
         const f = b.closest(".offer").querySelector(".counter-form"); f.hidden = !f.hidden; if (!f.hidden) f.querySelector("input").focus();
       } else if (a === "share") {
         const url = location.href;
@@ -421,11 +406,6 @@ function bindDetail(j, offers, acc) {
         const { error } = await sb.from("offers").insert({ job_id: j.id, price: Number(f.get("price")), message: String(f.get("message") || "").trim() || null });
         if (error) throw error; toast(j.kind === "offro" ? "Richiesta inviata" : "Offerta inviata"); showDetail(j.id); return;
       }
-      if (kind === "msg") {
-        const body = String(f.get("body")).trim(); if (!body) { btn.disabled = false; return; }
-        const { error } = await sb.from("messages").insert({ offer_id: form.dataset.offer, body });
-        if (error) throw error; form.reset(); loadThread(form.dataset.offer);
-      }
       if (kind === "counter") {
         const { error } = await sb.from("offers").update({ counter_price: Number(f.get("price")) }).eq("id", form.dataset.offer);
         if (error) throw error; toast("Proposta inviata"); showDetail(j.id); return;
@@ -463,6 +443,15 @@ async function refreshBadge() {
   b.textContent = count > 99 ? "99+" : String(count);
   b.hidden = !count;
   $("#bell").setAttribute("aria-label", count ? `Notifiche, ${count} nuove` : "Notifiche");
+  refreshChatBadge();
+}
+async function refreshChatBadge() {
+  const b = $("#badge-chat"); if (!b) return;
+  if (!S.user) { b.hidden = true; return; }
+  const { data, error } = await sb.rpc("chat_unread_count");
+  const n = error ? 0 : Number(data) || 0;
+  b.textContent = n > 99 ? "99+" : String(n); b.hidden = !n;
+  $("#nav-chat").setAttribute("aria-label", n ? `Messaggi, ${n} conversazioni con messaggi nuovi` : "Messaggi");
 }
 
 function watchNotifs() {
@@ -493,7 +482,7 @@ async function showNotifs() {
     <div class="notifs">${data.length ? data.map(n => `<a class="notif ${n.read ? "" : "new"}" href="${n.job_id ? "#/a/" + esc(n.job_id) : "#/notifiche"}">
       <span class="dot" aria-hidden="true"></span>
       <div><div class="small mut">${esc(NICON[n.kind] || "Avviso")}${n.read ? "" : " · nuova"}</div><div class="nb">${esc(n.body)}</div><div class="when">${ago(n.created_at)}</div></div></a>`).join("")
-      : `<div class="empty">Ancora nessuna notifica. Qui vedrai offerte, messaggi, recensioni e i nuovi annunci delle ricerche che salvi.</div>`}</div>`;
+      : `<div class="empty">Ancora nessuna notifica. Qui vedrai offerte, recensioni e i nuovi annunci delle ricerche che salvi. I messaggi li trovi in <a href="#/messaggi">Messaggi</a>.</div>`}</div>`;
   const ra = $("#read-all");
   if (ra) ra.onclick = async () => {
     ra.disabled = true;
@@ -501,6 +490,87 @@ async function showNotifs() {
     if (error) { ra.disabled = false; fail(error); return; }
     refreshBadge(); showNotifs();
   };
+}
+
+// ---------- Messaggi ----------
+const chatIcon = () => `<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:-3px"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+const lockIcon = () => `<svg viewBox="0 0 24 24" aria-hidden="true" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:5px;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+const thumb = c => c.job_photo ? `<img class="cthumb" src="${esc(photoUrl(c.job_photo))}" alt="">` : `<span class="cthumb ph" aria-hidden="true">${chatIcon()}</span>`;
+function closedReason(c) {
+  if (c.can_write) return "";
+  if (c.job_status === "chiuso") return "L'annuncio è stato chiuso: la chat è chiusa e non si possono più inviare messaggi.";
+  return c.i_am_owner ? "Hai scelto un'altra persona per questo lavoro: la chat è chiusa." : "L'annuncio è stato assegnato a un'altra persona: la chat è chiusa.";
+}
+
+async function showChats() {
+  S.thread = null;
+  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Messaggi</h2><p class="mut">Caricamento…</p>`;
+  const { data, error } = await sb.rpc("my_chats");
+  if (error) throw error;
+  if (location.hash !== "#/messaggi") return;
+  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Messaggi</h2>
+    <p class="small mut" style="margin:-6px 0 14px">${lockIcon()}Le chat sono private: ognuna la vedete solo tu e l'altra persona.</p>
+    ${data.length ? `<div class="chats">${data.map(c => `<a class="chat-row ${c.unread ? "new" : ""}" href="#/chat/${esc(c.offer_id)}">
+      ${thumb(c)}
+      <span class="cmain"><span class="ctop"><b>${esc(c.other_name || "Utente")}</b><span class="when">${ago(c.last_at)}</span></span>
+        <span class="ctitle">${esc(c.job_title)}${c.accepted ? ` · <span class="ok-txt">scelto</span>` : ""}${c.can_write ? "" : ` · <span class="mut">chiusa</span>`}</span>
+        <span class="cprev">${c.last_from_me ? "Tu: " : ""}${esc(c.last_body)}</span></span>
+      ${c.unread ? `<span class="cbadge" aria-label="${c.unread} nuovi">${c.unread > 9 ? "9+" : c.unread}</span>` : ""}</a>`).join("")}</div>`
+      : `<div class="empty">Ancora nessuna conversazione.<br>Quando fai un'offerta o qualcuno risponde al tuo annuncio, la chat compare qui.</div>`}`;
+}
+
+async function showChat(id) {
+  view.innerHTML = `<a class="back" href="#/messaggi">← Messaggi</a><p class="mut">Caricamento…</p>`;
+  const { data, error } = await sb.rpc("my_chats");
+  if (error) throw error;
+  const c = data.find(x => x.offer_id === id);
+  if (location.hash !== "#/chat/" + id) return;
+  if (!c) { view.innerHTML = `<a class="back" href="#/messaggi">← Messaggi</a><div class="empty">Questa chat non esiste più.<br>Forse l'offerta è stata ritirata o l'annuncio eliminato.</div>`; return; }
+  S.thread = id;
+  const { data: off } = await sb.from("offers").select("message,by_user,created_at,price").eq("id", id).maybeSingle();
+  S.chatIntro = off ? `<div class="intro-msg"><span class="small mut">${off.by_user === S.user.id ? "La tua " : ""}${c.job_kind === "offro" ? "richiesta" : "offerta"} iniziale · ${chf(off.price)} · ${ago(off.created_at)}</span>${off.message ? `<div>${esc(off.message)}</div>` : ""}</div>` : "";
+  const reason = closedReason(c);
+  view.innerHTML = `<a class="back" href="#/messaggi">← Messaggi</a>
+    <div class="chat-page">
+      <div class="chat-head">
+        <a class="person sm" href="#/u/${esc(c.other_id)}">${avatar({ name: c.other_name, avatar: c.other_avatar }, 40)}<span><b>${esc(c.other_name || "Utente")}</b><br><span class="small mut">${c.i_am_owner ? (c.job_kind === "offro" ? "Ti ha contattato" : "Ha fatto un'offerta") : "Annuncio di " + esc(c.other_name || "")}</span></span></a>
+      </div>
+      <a class="chat-job" href="#/a/${esc(c.job_id)}">${thumb(c)}<span><b>${esc(c.job_title)}</b><br><span class="small mut">${c.job_kind === "offro" ? "Budget" : "Offerta"}: ${chf(c.price)}${c.accepted ? " · scelto" : ""}</span></span><span class="small" style="margin-left:auto;white-space:nowrap">Vedi annuncio →</span></a>
+      <p class="private small mut">${lockIcon()}Chat privata: la vedete solo tu e ${esc(c.other_name || "l'altra persona")}.</p>
+      <div class="thread big" id="thread" aria-live="polite"><p class="small mut" style="margin:0">Caricamento…</p></div>
+      ${reason ? `<p class="chat-closed">${esc(reason)}</p>`
+        : `<form class="f send" id="send"><input name="body" required maxlength="800" placeholder="Scrivi un messaggio…" aria-label="Messaggio" autocomplete="off"><button class="btn p" type="submit">Invia</button></form><p class="err" id="send-err" hidden></p>`}
+    </div>`;
+  await loadMessages(id);
+  const form = $("#send");
+  if (form) form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const inp = form.querySelector("input"), btn = form.querySelector("button"), err = $("#send-err");
+    const body = inp.value.trim(); if (!body) return;
+    btn.disabled = true; err.hidden = true;
+    const { error } = await sb.from("messages").insert({ offer_id: id, body });
+    btn.disabled = false;
+    if (error) {
+      console.error(error);
+      err.hidden = false;
+      err.textContent = /row-level|policy|42501/i.test(error.message + error.code) ? "La chat è stata chiusa: non puoi più inviare messaggi." : "Messaggio non inviato. Riprova.";
+      if (/row-level|policy|42501/i.test(error.message + error.code)) setTimeout(() => showChat(id), 1500);
+      return;
+    }
+    inp.value = ""; inp.focus(); loadMessages(id);
+  });
+}
+
+async function loadMessages(offerId) {
+  const el = $("#thread"); if (!el || S.thread !== offerId) return;
+  const { data, error } = await sb.from("messages").select("id,sender,body,created_at").eq("offer_id", offerId).order("created_at");
+  if (S.thread !== offerId || !$("#thread")) return;
+  if (error) { el.innerHTML = `<p class="err">Non riesco a caricare i messaggi.</p>`; return; }
+  el.innerHTML = (S.chatIntro || "") + (data.length ? data.map(m => `<div class="msg ${m.sender === S.user?.id ? "me" : ""}">${esc(m.body)}<small>${ago(m.created_at)}</small></div>`).join("")
+    : `<p class="small mut" style="margin:0">Nessun messaggio. Scrivi per chiedere dettagli o accordarvi.</p>`);
+  el.scrollTop = el.scrollHeight;
+  await sb.rpc("mark_chat_read", { o: offerId });
+  refreshChatBadge();
 }
 
 // ---------- Nuovo / modifica annuncio ----------
@@ -911,7 +981,13 @@ function bindUpgrade() {
 
 // Nuovi messaggi in tempo reale
 sb.channel("chat").on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, p => {
-  if (p.new?.offer_id && p.new.offer_id === S.thread) loadThread(S.thread);
+  const m = p.new; if (!m?.offer_id || !S.user) return;
+  if (m.offer_id === S.thread) { loadMessages(m.offer_id); return; }
+  refreshChatBadge();
+  if (m.sender !== S.user.id) {
+    if (location.hash === "#/messaggi") showChats();
+    else toast("Hai un nuovo messaggio");
+  }
 }).subscribe();
 
 // ---------- Avvio ----------
