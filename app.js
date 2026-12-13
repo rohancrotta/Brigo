@@ -47,7 +47,7 @@ const avatar = (p, size = 40) => p?.avatar
   : `<span class="av av-txt" aria-hidden="true" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .42)}px">${esc((p?.name || "?").trim().charAt(0).toUpperCase())}</span>`;
 const heart = on => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21Z"/></svg>`;
 function toast(t) { const p = document.createElement("div"); p.className = "toast"; p.setAttribute("role", "status"); p.textContent = t; document.body.append(p); setTimeout(() => p.remove(), 4000); }
-const IT_ERR = /\b(puoi|offerta|annuncio|lavoro|foto|ricerche|prezzo|riaprire|chiudere|assegnare|controproposta)\b/i;
+const IT_ERR = /\b(puoi|offerta|annuncio|lavoro|foto|ricerche|prezzo|riaprire|chiudere|assegnare|controproposta|segnalazioni)\b/i;
 function fail(e) { console.error(e); toast(e?.message && IT_ERR.test(e.message) ? e.message : "Qualcosa non ha funzionato. Riprova tra poco."); }
 
 // ---------- Stato ----------
@@ -120,7 +120,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 19;
+const APP_V = 20;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
