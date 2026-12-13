@@ -121,7 +121,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 22;
+const APP_V = 23;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -395,6 +395,139 @@ async function setJob(j, patch, msg) {
   showDetail(j.id);
 }
 
+
+// ---------- Condividi annuncio ----------
+const jobUrl = j => `https://brigo.ch/#/a/${j.id}`;
+const plainPrice = j => chf(j.budget) + (j.price_unit === "ora" ? "/ora" : "");
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch { const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch {} ta.remove(); return ok; }
+}
+function closeSheet() { $("#sheet")?.remove(); document.body.classList.remove("noscroll"); }
+function sheet(html) {
+  closeSheet();
+  const d = document.createElement("div"); d.id = "sheet"; d.className = "sheet-bg";
+  d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}<button class="btn ghost sheet-x" data-sh="close">Chiudi</button></div>`;
+  d.addEventListener("click", e => { if (e.target === d || e.target.closest('[data-sh="close"]')) closeSheet(); });
+  document.body.append(d); document.body.classList.add("noscroll");
+  return d;
+}
+function openShare(j) {
+  const url = jobUrl(j);
+  const msg = `${j.kind === "offro" ? "Offro" : "Cerco"}: ${j.title} – ${plainPrice(j)}, ${j.place}. Guarda l'annuncio su Brigo.ch: ${url}`;
+  const d = sheet(`<h3>Condividi l'annuncio</h3>
+    <div class="share-grid">
+      <a class="share-opt" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" data-sh="wa">
+        <span class="share-ic wa"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3.9 2.5c.1.2 1.6 2.5 4 3.5 1.5.6 2 .7 2.8.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg></span>WhatsApp</a>
+      <button class="share-opt" data-sh="story"><span class="share-ic ig"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></span>Storia Instagram</button>
+      <button class="share-opt" data-sh="copy"><span class="share-ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></span>Copia link</button>
+      ${navigator.share ? `<button class="share-opt" data-sh="more"><span class="share-ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></span>Altro…</button>` : ""}
+    </div>`);
+  d.addEventListener("click", async e => {
+    const b = e.target.closest("[data-sh]"); if (!b) return;
+    const k = b.dataset.sh;
+    if (k === "wa") setTimeout(closeSheet, 300);
+    else if (k === "copy") { toast(await copyText(url) ? "Link copiato" : "Copia il link: " + url); closeSheet(); }
+    else if (k === "more") { try { await navigator.share({ title: j.title, text: msg.replace(" " + url, ""), url }); closeSheet(); } catch (err) { if (err?.name !== "AbortError") toast("Non è stato possibile condividere"); } }
+    else if (k === "story") openStory(j);
+  });
+}
+
+// Immagine 1080×1920 per le storie di Instagram
+function loadImg(src) {
+  return new Promise(res => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+}
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function wrap(c, text, maxW, maxLines) {
+  const words = String(text).split(/\s+/), lines = []; let line = "";
+  for (const w of words) {
+    const t = line ? line + " " + w : w;
+    if (c.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
+  }
+  if (line) lines.push(line);
+  if (lines.length > maxLines) { lines.length = maxLines; let l = lines[maxLines - 1]; while (c.measureText(l + "…").width > maxW && l.length) l = l.slice(0, -1); lines[maxLines - 1] = l.trimEnd() + "…"; }
+  return lines;
+}
+function drawNut(c, x, y, size, fill, hole) {
+  const k = size / 24; c.save(); c.translate(x, y); c.scale(k, k);
+  c.fillStyle = fill; c.beginPath(); c.moveTo(23, 12); c.lineTo(17.5, 21.5); c.lineTo(6.5, 21.5); c.lineTo(1, 12); c.lineTo(6.5, 2.5); c.lineTo(17.5, 2.5); c.closePath(); c.fill();
+  c.fillStyle = hole; c.beginPath(); c.arc(12, 12, 4.6, 0, Math.PI * 2); c.fill(); c.restore();
+}
+function drawLogo(c, x, y, size) {
+  c.font = `800 ${size}px Archivo, Arial, sans-serif`; c.fillStyle = "#16181d"; c.textBaseline = "alphabetic";
+  c.fillText("Brig", x, y); const w = c.measureText("Brig").width;
+  drawNut(c, x + w + size * 0.04, y - size * 0.66, size * 0.74, "#e84a12", "#ffffff");
+  c.font = `600 ${size * 0.6}px Archivo, Arial, sans-serif`; c.fillStyle = "#646b76"; c.fillText(".ch", x + w + size * 0.84, y);
+}
+async function storyBlob(j) {
+  try { await Promise.all([document.fonts.load("800 80px Archivo"), document.fonts.load("600 40px Archivo"), document.fonts.load("400 40px Archivo")]); } catch {}
+  const W = 1080, H = 1920, O = "#e84a12", INK = "#16181d", MUT = "#646b76";
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
+  c.fillStyle = "#ffffff"; c.fillRect(0, 0, W, H);
+  c.fillStyle = "#fff1ec"; c.fillRect(0, 0, W, 8);
+  drawLogo(c, 72, 262, 88);
+  // impaginazione dal basso: prezzo, luogo, titolo, etichette, poi la foto prende lo spazio che resta
+  c.font = "800 78px Archivo, Arial, sans-serif";
+  const lines = wrap(c, j.title, W - 144, 3);
+  const priceY = 1498, labelY = priceY - 108, placeY = labelY - 82, titleLast = placeY - 78;
+  const titleFirst = titleLast - (lines.length - 1) * 90, pillY = titleFirst - 112;
+  const px = 60, py = 320, pw = 960, ph = pillY - 72 - py;
+  const img = (j.photos || []).length ? await loadImg(photoUrl(j.photos[0])) : null;
+  c.save(); rr(c, px, py, pw, ph, 44); c.clip();
+  if (img) {
+    const s = Math.max(pw / img.width, ph / img.height), iw = img.width * s, ih = img.height * s;
+    c.drawImage(img, px + (pw - iw) / 2, py + (ph - ih) / 2, iw, ih);
+  } else {
+    c.fillStyle = "#fff1ec"; c.fillRect(px, py, pw, ph);
+    const n = Math.min(320, ph * 0.5);
+    drawNut(c, px + pw / 2 - n / 2, py + ph / 2 - n * 0.65, n, O, "#fff1ec");
+    c.font = "600 48px Archivo, Arial, sans-serif"; c.fillStyle = O; c.textAlign = "center"; c.fillText(catName(j.cat), px + pw / 2, py + ph / 2 + n * 0.6); c.textAlign = "left";
+  }
+  c.restore();
+  let x = 72;
+  const pill = (t, bg, fg) => { c.font = "800 38px Archivo, Arial, sans-serif"; const w = c.measureText(t).width + 56; rr(c, x, pillY - 48, w, 68, 34); c.fillStyle = bg; c.fill(); c.fillStyle = fg; c.fillText(t, x + 28, pillY); x += w + 16; };
+  pill(j.kind === "offro" ? "Offro un servizio" : "Cerco aiuto", j.kind === "offro" ? "#e8f0ff" : "#fff1ec", j.kind === "offro" ? "#1d4fd7" : O);
+  if (j.urgent && j.kind !== "offro") pill("Urgente", O, "#ffffff");
+  c.font = "800 78px Archivo, Arial, sans-serif"; c.fillStyle = INK;
+  lines.forEach((l, i) => c.fillText(l, 72, titleFirst + i * 90));
+  c.font = "400 42px Archivo, Arial, sans-serif"; c.fillStyle = MUT;
+  c.fillText(`${j.place} · ${zoneName(j.zone)}`, 72, placeY);
+  c.font = "600 38px Archivo, Arial, sans-serif"; c.fillText(j.kind === "offro" ? "Tariffa" : "Offre", 72, labelY);
+  c.font = "800 104px Archivo, Arial, sans-serif"; c.fillStyle = O; c.fillText(plainPrice(j), 72, priceY);
+  // fondo
+  rr(c, 60, 1566, 960, 116, 58); c.fillStyle = INK; c.fill();
+  c.font = "800 46px Archivo, Arial, sans-serif"; c.fillStyle = "#ffffff"; c.textAlign = "center";
+  c.fillText("Rispondi su brigo.ch", W / 2, 1639);
+  c.font = "400 34px Archivo, Arial, sans-serif"; c.fillStyle = MUT; c.fillText("Lavoretti in Ticino", W / 2, 1745); c.textAlign = "left";
+  return await new Promise(r => cv.toBlob(r, "image/png"));
+}
+async function openStory(j) {
+  const d = sheet(`<h3>Storia per Instagram</h3><p class="mut" style="margin:0">Preparo l'immagine…</p>`);
+  const blob = await storyBlob(j);
+  if (!document.body.contains(d)) return;
+  if (!blob) { toast("Non è stato possibile creare l'immagine"); closeSheet(); return; }
+  const url = jobUrl(j), file = new File([blob], `brigo-${j.id.slice(0, 8)}.png`, { type: "image/png" });
+  const src = URL.createObjectURL(blob);
+  const canFile = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  d.querySelector(".sheet").innerHTML = `<h3>Storia per Instagram</h3>
+    <img class="story-prev" src="${src}" alt="Anteprima della storia">
+    <ol class="story-steps"><li>${canFile ? "Tocca <b>Condividi immagine</b> e scegli Instagram → Storia." : "Tocca <b>Scarica immagine</b> e caricala come storia su Instagram."}</li>
+      <li>Aggiungi lo sticker <b>Link</b> e incolla il link: te lo copio io.</li></ol>
+    <div class="row-btns">${canFile ? `<button class="btn p" data-st="share">Condividi immagine</button>` : ""}
+      <a class="btn ${canFile ? "ghost" : "p"}" href="${src}" download="${file.name}" data-st="dl">Scarica immagine</a>
+      <button class="btn ghost" data-st="copy">Copia link</button></div>
+    <button class="btn ghost sheet-x" data-sh="close">Chiudi</button>`;
+  d.querySelector(".sheet").addEventListener("click", async e => {
+    const b = e.target.closest("[data-st]"); if (!b) return;
+    if (b.dataset.st === "copy") { toast(await copyText(url) ? "Link copiato" : url); return; }
+    if (b.dataset.st === "dl") { copyText(url).then(ok => ok && toast("Link copiato: incollalo nello sticker Link")); return; }
+    copyText(url);
+    try { await navigator.share({ files: [file] }); toast("Ricorda lo sticker Link: il link è già copiato"); }
+    catch (err) { if (err?.name !== "AbortError") toast("Non è stato possibile condividere: usa Scarica immagine"); }
+  });
+}
+
 function bindDetail(j, offers, acc) {
   view.onclick = async e => {
     const z = e.target.closest("[data-zoom]");
@@ -410,9 +543,7 @@ function bindDetail(j, offers, acc) {
       if (a === "counter") {
         const f = b.closest(".offer").querySelector(".counter-form"); f.hidden = !f.hidden; if (!f.hidden) f.querySelector("input").focus();
       } else if (a === "share") {
-        const url = location.href;
-        try { if (navigator.share) await navigator.share({ title: j.title, url }); else { await navigator.clipboard.writeText(url); toast("Link copiato"); } }
-        catch (err) { if (err?.name !== "AbortError") toast("Copia il link dalla barra degli indirizzi"); }
+        openShare(j);
       } else if (a === "accept") { b.disabled = true; await setJob(j, { status: "assegnato", accepted_offer: b.dataset.offer }, "Offerta accettata"); }
       else if (a === "done") { b.disabled = true; await setJob(j, { status: "completato" }, "Ottimo! Ora lascia una recensione"); }
       else if (a === "close") { if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tocca di nuovo per chiudere"; return; } b.disabled = true; await setJob(j, { status: "chiuso" }, "Annuncio chiuso"); }
