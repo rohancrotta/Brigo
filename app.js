@@ -121,7 +121,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 23;
+const APP_V = 24;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -454,52 +454,54 @@ function drawNut(c, x, y, size, fill, hole) {
   c.fillStyle = fill; c.beginPath(); c.moveTo(23, 12); c.lineTo(17.5, 21.5); c.lineTo(6.5, 21.5); c.lineTo(1, 12); c.lineTo(6.5, 2.5); c.lineTo(17.5, 2.5); c.closePath(); c.fill();
   c.fillStyle = hole; c.beginPath(); c.arc(12, 12, 4.6, 0, Math.PI * 2); c.fill(); c.restore();
 }
-function drawLogo(c, x, y, size) {
-  c.font = `800 ${size}px Archivo, Arial, sans-serif`; c.fillStyle = "#16181d"; c.textBaseline = "alphabetic";
+function drawLogo(c, x, y, size, ink = "#16181d", nut = "#e84a12", hole = "#ffffff", dom = "#646b76") {
+  c.font = `800 ${size}px Archivo, Arial, sans-serif`; c.fillStyle = ink; c.textBaseline = "alphabetic";
   c.fillText("Brig", x, y); const w = c.measureText("Brig").width;
-  drawNut(c, x + w + size * 0.04, y - size * 0.66, size * 0.74, "#e84a12", "#ffffff");
-  c.font = `600 ${size * 0.6}px Archivo, Arial, sans-serif`; c.fillStyle = "#646b76"; c.fillText(".ch", x + w + size * 0.84, y);
+  drawNut(c, x + w + size * 0.04, y - size * 0.66, size * 0.74, nut, hole);
+  c.font = `600 ${size * 0.6}px Archivo, Arial, sans-serif`; c.fillStyle = dom; c.fillText(".ch", x + w + size * 0.84, y);
 }
 async function storyBlob(j) {
   try { await Promise.all([document.fonts.load("800 80px Archivo"), document.fonts.load("600 40px Archivo"), document.fonts.load("400 40px Archivo")]); } catch {}
   const W = 1080, H = 1920, O = "#e84a12", INK = "#16181d", MUT = "#646b76";
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
-  c.fillStyle = "#ffffff"; c.fillRect(0, 0, W, H);
-  c.fillStyle = "#fff1ec"; c.fillRect(0, 0, W, 8);
-  drawLogo(c, 72, 262, 88);
-  // impaginazione dal basso: prezzo, luogo, titolo, etichette, poi la foto prende lo spazio che resta
-  c.font = "800 78px Archivo, Arial, sans-serif";
-  const lines = wrap(c, j.title, W - 144, 3);
-  const priceY = 1498, labelY = priceY - 108, placeY = labelY - 82, titleLast = placeY - 78;
-  const titleFirst = titleLast - (lines.length - 1) * 90, pillY = titleFirst - 112;
-  const px = 60, py = 320, pw = 960, ph = pillY - 72 - py;
+  // sfondo arancione Brigo: lo sticker Link si vede ovunque
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#f05a1e"); g.addColorStop(1, "#c93a0b");
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  drawLogo(c, 72, 262, 88, "#ffffff", "#ffffff", "#e84a12", "rgba(255,255,255,.85)");
+  // scheda bianca con foto e testi (impaginata dal basso)
+  const cx = 60, cy = 320, cw = 960, cb = 1560, tx = 108;
+  c.font = "800 76px Archivo, Arial, sans-serif";
+  const lines = wrap(c, j.title, cw - 96, 3);
+  const priceY = cb - 60, labelY = priceY - 104, placeY = labelY - 80, titleLast = placeY - 76;
+  const titleFirst = titleLast - (lines.length - 1) * 88, pillY = titleFirst - 108;
+  const ph = pillY - 70 - cy;
+  c.save(); c.shadowColor = "rgba(0,0,0,.18)"; c.shadowBlur = 40; c.shadowOffsetY = 12;
+  rr(c, cx, cy, cw, cb - cy, 48); c.fillStyle = "#ffffff"; c.fill(); c.restore();
   const img = (j.photos || []).length ? await loadImg(photoUrl(j.photos[0])) : null;
-  c.save(); rr(c, px, py, pw, ph, 44); c.clip();
+  c.save(); rr(c, cx, cy, cw, cb - cy, 48); c.clip(); c.beginPath(); c.rect(cx, cy, cw, ph); c.clip();
   if (img) {
-    const s = Math.max(pw / img.width, ph / img.height), iw = img.width * s, ih = img.height * s;
-    c.drawImage(img, px + (pw - iw) / 2, py + (ph - ih) / 2, iw, ih);
+    const s = Math.max(cw / img.width, ph / img.height), iw = img.width * s, ih = img.height * s;
+    c.drawImage(img, cx + (cw - iw) / 2, cy + (ph - ih) / 2, iw, ih);
   } else {
-    c.fillStyle = "#fff1ec"; c.fillRect(px, py, pw, ph);
-    const n = Math.min(320, ph * 0.5);
-    drawNut(c, px + pw / 2 - n / 2, py + ph / 2 - n * 0.65, n, O, "#fff1ec");
-    c.font = "600 48px Archivo, Arial, sans-serif"; c.fillStyle = O; c.textAlign = "center"; c.fillText(catName(j.cat), px + pw / 2, py + ph / 2 + n * 0.6); c.textAlign = "left";
+    c.fillStyle = "#fff1ec"; c.fillRect(cx, cy, cw, ph);
+    const n = Math.min(300, ph * 0.5);
+    drawNut(c, cx + cw / 2 - n / 2, cy + ph / 2 - n * 0.65, n, O, "#fff1ec");
+    c.font = "600 46px Archivo, Arial, sans-serif"; c.fillStyle = O; c.textAlign = "center"; c.fillText(catName(j.cat), cx + cw / 2, cy + ph / 2 + n * 0.62); c.textAlign = "left";
   }
   c.restore();
-  let x = 72;
-  const pill = (t, bg, fg) => { c.font = "800 38px Archivo, Arial, sans-serif"; const w = c.measureText(t).width + 56; rr(c, x, pillY - 48, w, 68, 34); c.fillStyle = bg; c.fill(); c.fillStyle = fg; c.fillText(t, x + 28, pillY); x += w + 16; };
+  let x = tx;
+  const pill = (t, bg, fg) => { c.font = "800 36px Archivo, Arial, sans-serif"; const w = c.measureText(t).width + 52; rr(c, x, pillY - 46, w, 64, 32); c.fillStyle = bg; c.fill(); c.fillStyle = fg; c.fillText(t, x + 26, pillY); x += w + 14; };
   pill(j.kind === "offro" ? "Offro un servizio" : "Cerco aiuto", j.kind === "offro" ? "#e8f0ff" : "#fff1ec", j.kind === "offro" ? "#1d4fd7" : O);
   if (j.urgent && j.kind !== "offro") pill("Urgente", O, "#ffffff");
-  c.font = "800 78px Archivo, Arial, sans-serif"; c.fillStyle = INK;
-  lines.forEach((l, i) => c.fillText(l, 72, titleFirst + i * 90));
-  c.font = "400 42px Archivo, Arial, sans-serif"; c.fillStyle = MUT;
-  c.fillText(`${j.place} · ${zoneName(j.zone)}`, 72, placeY);
-  c.font = "600 38px Archivo, Arial, sans-serif"; c.fillText(j.kind === "offro" ? "Tariffa" : "Offre", 72, labelY);
-  c.font = "800 104px Archivo, Arial, sans-serif"; c.fillStyle = O; c.fillText(plainPrice(j), 72, priceY);
-  // fondo
-  rr(c, 60, 1566, 960, 116, 58); c.fillStyle = INK; c.fill();
-  c.font = "800 46px Archivo, Arial, sans-serif"; c.fillStyle = "#ffffff"; c.textAlign = "center";
-  c.fillText("Rispondi su brigo.ch", W / 2, 1639);
-  c.font = "400 34px Archivo, Arial, sans-serif"; c.fillStyle = MUT; c.fillText("Lavoretti in Ticino", W / 2, 1745); c.textAlign = "left";
+  c.font = "800 76px Archivo, Arial, sans-serif"; c.fillStyle = INK;
+  lines.forEach((l, i) => c.fillText(l, tx, titleFirst + i * 88));
+  c.font = "400 40px Archivo, Arial, sans-serif"; c.fillStyle = MUT;
+  c.fillText(`${j.place} · ${zoneName(j.zone)}`, tx, placeY);
+  c.font = "600 36px Archivo, Arial, sans-serif"; c.fillText(j.kind === "offro" ? "Tariffa" : "Offre", tx, labelY);
+  c.font = "800 100px Archivo, Arial, sans-serif"; c.fillStyle = O; c.fillText(plainPrice(j), tx, priceY);
+  // firma semplice sotto la scheda
+  c.font = "600 38px Archivo, Arial, sans-serif"; c.fillStyle = "rgba(255,255,255,.92)"; c.textAlign = "center";
+  c.fillText("Lavoretti in Ticino · brigo.ch", W / 2, 1650); c.textAlign = "left";
   return await new Promise(r => cv.toBlob(r, "image/png"));
 }
 async function openStory(j) {
