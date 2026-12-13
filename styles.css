@@ -252,3 +252,5 @@ form.f.send{display:flex;flex-direction:row;align-items:stretch;gap:8px}.f.send 
 .legal p,.legal li{line-height:1.55}
 .legal ul{padding-left:20px;margin:6px 0}
 .legal li{margin:4px 0}
+.more-wrap{display:flex;justify-content:center;margin:18px 0 8px}
+.more-wrap .btn[hidden]{display:none}

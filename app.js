@@ -89,6 +89,7 @@ async function route() {
   if (!S.ready) return;
   const h = location.hash || "#/";
   S.thread = null;
+  if (h !== "#/" && h !== "#" && !h.startsWith("#/a/")) S.listBack = null;
   view.onclick = null; view.onsubmit = null; view.onchange = null;
   window.scrollTo(0, 0);
   refreshBadge();
@@ -120,7 +121,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 20;
+const APP_V = 21;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -183,7 +184,8 @@ function showList() {
     </div>
     <div class="chips" role="group" aria-label="Categorie">${[["", "Tutte"], ...CATS].map(([k, n]) => `<button class="chip" data-cat="${k}" aria-pressed="${k === S.f.cat}">${n}</button>`).join("")}</div>
     <div class="listbar"><p class="small mut" id="status">Caricamento annunci…</p><button class="btn ghost" id="alert-btn">${bellPlus()}Avvisami</button></div>
-    <div class="list" id="list"></div></section>`;
+    <div class="list" id="list"></div>
+    <div class="more-wrap"><button class="btn ghost" id="more" hidden>Mostra altri annunci</button></div></section>`;
   let t;
   $("#q").addEventListener("input", e => { S.f.q = e.target.value; clearTimeout(t); t = setTimeout(loadList, 300); });
   $("#f-zone").onchange = e => { S.f.zone = e.target.value; saveFilters(); loadList(); };
@@ -201,15 +203,24 @@ function showList() {
     loadList();
   };
   $("#alert-btn").onclick = saveSearch;
+  $("#more").onclick = () => loadList(true);
   loadList();
 }
 const bellPlus = () => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
 const cleanQ = q => q.trim().replace(/[,()%*\\.:"'_]/g, " ").replace(/\s+/g, " ").trim();
 
 let listReq = 0;
-async function loadList() {
-  const my = ++listReq;
-  let q = sb.from("jobs").select(JOB_COLS).eq("status", "aperto").gt("expires_at", new Date().toISOString()).limit(100);
+const PAGE = 20;
+const listKey = () => JSON.stringify([S.f.kind, S.f.cat, S.f.zone, S.f.sort, cleanQ(S.f.q)]);
+// carica gli annunci a gruppi di 20; "more" = aggiungi il gruppo successivo
+async function loadList(more = false) {
+  const my = ++listReq, list = $("#list"), btn = $("#more");
+  if (!list) return;
+  let from = more ? list.querySelectorAll(".job").length : 0, count = PAGE;
+  const back = !more && S.listBack && S.listBack.key === listKey() ? S.listBack : null;
+  S.listBack = null;
+  if (back) count = Math.max(PAGE, back.n);
+  let q = sb.from("jobs").select(JOB_COLS).eq("status", "aperto").gt("expires_at", new Date().toISOString());
   if (S.f.kind) q = q.eq("kind", S.f.kind);
   if (S.f.cat) q = q.eq("cat", S.f.cat);
   if (S.f.zone) q = q.eq("zone", S.f.zone);
@@ -218,13 +229,25 @@ async function loadList() {
   if (S.f.sort === "prezzo_alto") q = q.order("budget", { ascending: false });
   else if (S.f.sort === "prezzo_basso") q = q.order("budget", { ascending: true });
   else if (S.f.sort === "urgenti") q = q.order("urgent", { ascending: false }).order("due_date", { ascending: true, nullsFirst: false });
-  q = q.order("created_at", { ascending: false });
+  q = q.order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + count); // uno in più per sapere se ce ne sono altri
+  if (btn && more) { btn.disabled = true; btn.textContent = "Carico…"; }
   const { data, error } = await q;
   if (my !== listReq || !$("#list")) return;
-  if (error) { $("#status").textContent = "Non riesco a caricare gli annunci. Riprova più tardi."; console.error(error); return; }
-  $("#status").textContent = data.length === 1 ? "1 annuncio" : `${data.length} annunci`;
-  $("#list").innerHTML = data.length ? data.map(j => jobCard(j)).join("")
+  if (btn) { btn.disabled = false; btn.textContent = "Mostra altri annunci"; }
+  if (error) {
+    console.error(error);
+    if (more) toast("Non riesco a caricare altri annunci. Riprova.");
+    else { $("#status").textContent = "Non riesco a caricare gli annunci. Riprova più tardi."; list.innerHTML = ""; if (btn) btn.hidden = true; }
+    return;
+  }
+  const hasMore = data.length > count, rows = data.slice(0, count);
+  $("#status").textContent = "";
+  if (more) list.insertAdjacentHTML("beforeend", rows.map(j => jobCard(j)).join(""));
+  else list.innerHTML = rows.length ? rows.map(j => jobCard(j)).join("")
     : `<div class="empty">Nessun annuncio con questi filtri.<br>Tocca <b>Avvisami</b> e ti avvisiamo quando ne arriva uno.<br><br><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></div>`;
+  if (btn) btn.hidden = !hasMore;
+  list.onclick = e => { if (e.target.closest("a.jlink")) S.listBack = { key: listKey(), n: list.querySelectorAll(".job").length, y: window.scrollY }; };
+  if (back) requestAnimationFrame(() => window.scrollTo(0, back.y));
 }
 
 async function saveSearch() {
