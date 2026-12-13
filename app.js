@@ -85,9 +85,23 @@ function needAuth() {
 }
 
 // ---------- Router ----------
+// Contatore visite: solo totali, nessun cookie e nessun dato personale
+function track(h) {
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    let visit = false, visitor = false, job = null;
+    try { if (!sessionStorage.getItem("brigo-v")) { sessionStorage.setItem("brigo-v", "1"); visit = true; } } catch {}
+    try { if (localStorage.getItem("brigo-day") !== today) { localStorage.setItem("brigo-day", today); visitor = true; } } catch {}
+    const m = h.match(/^#\/a\/([0-9a-f-]{36})/);
+    if (m) { try { const k = "brigo-a-" + m[1]; if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, "1"); job = m[1]; } } catch { job = m[1]; } }
+    sb.rpc("track", { p_visit: visit, p_visitor: visitor, p_job: job }).then(() => {}, () => {});
+  } catch {}
+}
+
 async function route() {
   if (!S.ready) return;
   const h = location.hash || "#/";
+  track(h);
   S.thread = null;
   if (h !== "#/" && h !== "#" && !h.startsWith("#/a/")) S.listBack = null;
   view.onclick = null; view.onsubmit = null; view.onchange = null;
@@ -121,7 +135,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 24;
+const APP_V = 25;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -1087,7 +1101,7 @@ function showProfileEdit() {
 // ---------- Pagine Privacy e Regole ----------
 const GESTORE = "Rohan Crotta, Sementina (Ticino, Svizzera)";
 const CONTATTO = "info@brigo.ch";
-const AGGIORNATO = "12 dicembre 2026";
+const AGGIORNATO = "13 dicembre 2026";
 function showLegal(kind) {
   const mail = `<a href="mailto:${CONTATTO}">${CONTATTO}</a>`;
   const P = {
@@ -1110,7 +1124,9 @@ function showLegal(kind) {
         <li>La tua email non viene mostrata a nessun altro utente.</li>
       </ul>
       <h3>Perché li usiamo</h3>
-      <p>Solo per far funzionare Brigo.ch: farti entrare nel tuo account, mostrare i tuoi annunci, consegnare offerte e messaggi, mandarti i codici di conferma e di recupero password, e controllare le segnalazioni. Non vendiamo i tuoi dati, non mostriamo pubblicità e non usiamo strumenti di tracciamento o statistiche.</p>
+      <p>Solo per far funzionare Brigo.ch: farti entrare nel tuo account, mostrare i tuoi annunci, consegnare offerte e messaggi, mandarti i codici di conferma e di recupero password, e controllare le segnalazioni. Non vendiamo i tuoi dati e non mostriamo pubblicità.</p>
+      <h3>Statistiche delle visite</h3>
+      <p>Contiamo in modo anonimo quante persone visitano il sito ogni giorno, quante pagine vengono aperte e quante volte viene visto ogni annuncio. Salviamo solo questi totali: niente indirizzo IP, niente cookie e niente dati che permettano di riconoscerti. Per non contarti due volte nello stesso giorno, il browser tiene in memoria solo la data della tua ultima visita. Non usiamo servizi esterni di statistica o pubblicità.</p>
       <h3>Dove sono salvati</h3>
       <p>Per funzionare Brigo.ch usa alcuni fornitori esterni:</p>
       <ul>
@@ -1121,7 +1137,7 @@ function showLegal(kind) {
       </ul>
       <p>Alcuni di questi fornitori sono società con sede negli Stati Uniti.</p>
       <h3>Cookie e memoria del browser</h3>
-      <p>Brigo.ch non usa cookie pubblicitari né di statistica. Il browser tiene solo ciò che serve: la sessione per restare connesso e i filtri di ricerca che hai scelto.</p>
+      <p>Brigo.ch non usa cookie pubblicitari né di statistica. Il browser tiene solo ciò che serve: la sessione per restare connesso, i filtri di ricerca che hai scelto e la data dell'ultima visita per le statistiche anonime.</p>
       <h3>Per quanto tempo</h3>
       <p>I tuoi dati restano finché hai l'account. Puoi cancellare in ogni momento i singoli annunci, oppure tutto l'account da <a href="#/impostazioni">Impostazioni</a>: profilo, annunci con le foto, offerte, messaggi, preferiti e ricerche vengono eliminati. Le recensioni che hai lasciato o ricevuto vengono cancellate insieme all'account.</p>
       <h3>I tuoi diritti</h3>
