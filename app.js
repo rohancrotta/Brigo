@@ -62,7 +62,7 @@ const saveFilters = () => { try { localStorage.setItem("fixo-filtri", JSON.strin
 
 async function loadProfile() {
   if (!S.user) return null;
-  const { data } = await sb.from("profiles").select("id,name,bio,avatar,zone").eq("id", S.user.id).maybeSingle();
+  const { data } = await sb.from("profiles").select("id,name,bio,avatar,zone,email_notify").eq("id", S.user.id).maybeSingle();
   return data;
 }
 async function loadFavs() {
@@ -928,6 +928,8 @@ async function showMine() {
       <div class="box"><h3>Password</h3>
         <form class="f" data-form="password"><div class="row"><label>Nuova password<input name="p1" type="password" required minlength="6" autocomplete="new-password" placeholder="Almeno 6 caratteri"></label>
         <label>Ripeti la password<input name="p2" type="password" required minlength="6" autocomplete="new-password"></label></div><div><button class="btn" type="submit">Cambia password</button></div></form></div>`}
+      ${anon ? "" : `<div class="box"><h3>Notifiche via email</h3><p class="small mut" style="margin:0 0 10px">Ti scriviamo quando qualcuno fa un'offerta sul tuo annuncio o ti manda un messaggio (al massimo una email ogni 30 minuti per annuncio o chat).</p>
+        <form class="f"><label class="check" style="align-self:start"><input type="checkbox" id="email-notify" ${S.profile?.email_notify === false ? "" : "checked"}> Ricevi le email</label></form></div>`}
       <div class="box"><h3>Esci</h3><p class="small mut" style="margin:0 0 10px">Esci da Brigo su questo dispositivo.</p><button class="btn" id="logout">Esci</button></div>
       <div class="box danger"><h3>Elimina account</h3><p style="margin:0 0 10px">Cancella per sempre il tuo profilo, i tuoi annunci con le foto, le offerte, i messaggi, i preferiti e gli avvisi. Non si può annullare.</p>
         <form class="f" data-form="delete"><label>Per confermare scrivi <b>ELIMINA</b><input name="ok" autocomplete="off" autocapitalize="characters"></label><div><button class="btn danger-btn" type="submit">Elimina il mio account</button></div></form></div>
@@ -995,6 +997,16 @@ async function showMine() {
         return;
       }
     } catch (err) { console.error(err); toast("Non è stato possibile completare l'operazione. Riprova."); btn.disabled = false; }
+  };
+  view.onchange = async e => {
+    if (e.target.id !== "email-notify") return;
+    const box = e.target, on = box.checked;
+    box.disabled = true;
+    const { error } = await sb.from("profiles").update({ email_notify: on }).eq("id", S.user.id);
+    box.disabled = false;
+    if (error) { box.checked = !on; return fail(error); }
+    if (S.profile) S.profile.email_notify = on;
+    toast(on ? "Email attivate" : "Email disattivate");
   };
   bindUpgrade();
 }
