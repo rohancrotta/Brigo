@@ -2,12 +2,11 @@
 // Sito statico (GitHub Pages) con Supabase come database, login e foto.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+import { CATS, ZONES, pulisci, termini, filtroRicerca, suggerisciCategoria } from "./cerca.js?v=26";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // ---------- Costanti ----------
-const CATS = [["casa","Casa e riparazioni"],["giardino","Giardino"],["edilizia","Edilizia"],["informatica","Informatica"],["pulizie","Pulizie"],["traslochi","Traslochi e trasporti"],["auto","Auto e moto"],["lezioni","Lezioni"],["altro","Altro"]];
-const ZONES = [["bellinzonese","Bellinzonese"],["locarnese","Locarnese e valli"],["luganese","Luganese"],["mendrisiotto","Mendrisiotto"],["trevalli","Tre Valli"]];
 const SORTS = [["recenti","Più recenti"],["urgenti","Urgenti prima"],["prezzo_alto","Prezzo più alto"],["prezzo_basso","Prezzo più basso"]];
 const KINDS = [["","Tutti"],["cerco","Cercano aiuto"],["offro","Offrono servizi"]];
 const REASONS = [["truffa","Truffa o tentativo di truffa"],["offensivo","Contenuto offensivo"],["spam","Spam o pubblicità"],["altro","Altro"]];
@@ -111,6 +110,8 @@ async function route() {
   try {
     if (h === "#/" || h === "#") return showList();
     if (h === "#/nuovo") return needAuth() && showForm(null);
+    // dalle pagine per zona: #/nuovo?cat=giardino&zona=bellinzonese precompila categoria e zona
+    if (h.startsWith("#/nuovo?")) { const p = new URLSearchParams(h.slice(8)); return needAuth() && showForm(null, { cat: p.get("cat"), zone: p.get("zona"), kind: p.get("tipo") }); }
     if ((m = h.match(/^#\/modifica\/([0-9a-f-]{36})$/))) return needAuth() && showForm(m[1]);
     if (h === "#/miei") return needAuth() && showMine();
     if (h === "#/impostazioni") return needAuth() && showMine();
@@ -221,7 +222,7 @@ function showList() {
   loadList();
 }
 const bellPlus = () => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
-const cleanQ = q => q.trim().replace(/[,()%*\\.:"'_]/g, " ").replace(/\s+/g, " ").trim();
+const cleanQ = pulisci;
 
 let listReq = 0;
 const PAGE = 20;
@@ -239,7 +240,8 @@ async function loadList(more = false) {
   if (S.f.cat) q = q.eq("cat", S.f.cat);
   if (S.f.zone) q = q.eq("zone", S.f.zone);
   const term = cleanQ(S.f.q);
-  if (term) q = q.or(`title.ilike.%${term}%,description.ilike.%${term}%,place.ilike.%${term}%`);
+  const filtro = filtroRicerca(termini(term)); // parole separate, plurali e sinonimi (vedi cerca.js)
+  if (filtro) q = q.or(filtro);
   if (S.f.sort === "prezzo_alto") q = q.order("budget", { ascending: false });
   else if (S.f.sort === "prezzo_basso") q = q.order("budget", { ascending: true });
   else if (S.f.sort === "urgenti") q = q.order("urgent", { ascending: false }).order("due_date", { ascending: true, nullsFirst: false });
@@ -268,7 +270,8 @@ async function saveSearch() {
   if (!needAuth()) return;
   const term = cleanQ(S.f.q).slice(0, 60);
   if (!S.f.kind && !S.f.cat && !S.f.zone && !term) { toast("Scegli prima una zona, una categoria o scrivi cosa cerchi"); return; }
-  const { error } = await sb.from("saved_searches").insert({ kind: S.f.kind || null, cat: S.f.cat || null, zone: S.f.zone || null, q: term || null });
+  const terms = termini(term);
+  const { error } = await sb.from("saved_searches").insert({ kind: S.f.kind || null, cat: S.f.cat || null, zone: S.f.zone || null, q: term || null, terms: terms.length ? terms : null });
   if (error) return fail(error);
   toast("Fatto! Ti avvisiamo sulla campanella quando arriva un annuncio così");
 }
@@ -764,7 +767,8 @@ async function loadMessages(offerId) {
 }
 
 // ---------- Nuovo / modifica annuncio ----------
-async function showForm(id) {
+async function showForm(id, pre = {}) {
+  const preCat = CATS.some(([k]) => k === pre.cat) ? pre.cat : "", preZone = ZONES.some(([k]) => k === pre.zone) ? pre.zone : "";
   let j = null;
   if (id) {
     view.innerHTML = `<a class="back" href="#/a/${esc(id)}">← Annuncio</a><p class="mut">Caricamento…</p>`;
@@ -773,7 +777,7 @@ async function showForm(id) {
     j = r.data;
     if (!j || j.owner !== S.user.id) { view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Puoi modificare solo i tuoi annunci.</div>`; return; }
   }
-  const kind = j?.kind || (S.f.kind === "offro" ? "offro" : "cerco");
+  const kind = j?.kind || ((pre.kind || S.f.kind) === "offro" ? "offro" : "cerco");
   S.photos = (j?.photos || []).map(p => ({ path: p, url: thumbUrl(p) }));
   const removed = [];
   view.innerHTML = `<a class="back" href="${j ? "#/a/" + esc(j.id) : "#/"}">← ${j ? "Annuncio" : "Annunci"}</a>
@@ -784,8 +788,8 @@ async function showForm(id) {
       <label><input type="radio" name="kind" value="offro" ${kind === "offro" ? "checked" : ""}><span><b>Offro un servizio</b><br><span class="small mut">So fare qualcosa e mi propongo</span></span></label></fieldset>`}
     <label><span id="l-title">${kind === "offro" ? "Che servizio offri" : "Cosa ti serve"}</span><input name="title" required minlength="3" maxlength="80" value="${esc(j?.title || "")}" placeholder="${kind === "offro" ? "Es. Taglio siepi e prati" : "Es. Riparare finestra rotta in cucina"}"></label>
     <div class="row">
-      <label>Categoria<select name="cat" required>${opts(CATS, j?.cat || "", "Scegli…")}</select></label>
-      <label>Zona<select name="zone" required>${opts(ZONES, j?.zone || S.profile?.zone || "", "Scegli…")}</select></label>
+      <label>Categoria<select name="cat" required>${opts(CATS, j?.cat || preCat, "Scegli…")}</select><span class="small mut" id="cat-hint" hidden>Scelta in base a quello che hai scritto: puoi cambiarla.</span></label>
+      <label>Zona<select name="zone" required>${opts(ZONES, j?.zone || preZone || S.profile?.zone || "", "Scegli…")}</select></label>
     </div>
     <label>Località<input name="place" required minlength="2" maxlength="40" value="${esc(j?.place || "")}" placeholder="Es. Sementina"></label>
     <label>Descrizione<textarea name="description" required minlength="5" maxlength="1200" placeholder="${kind === "offro" ? "La tua esperienza, quando sei disponibile, se porti tu l'attrezzatura…" : "Spiega il lavoro, le misure, i tempi, se il materiale c'è già…"}">${esc(j?.description || "")}</textarea></label>
@@ -813,6 +817,14 @@ async function showForm(id) {
     $("#l-budget").textContent = offro ? "La tua tariffa (CHF)" : "Quanto offri (CHF)";
     form.querySelector(".only-cerco").hidden = offro;
     form.price_unit.value = offro ? "ora" : "totale";
+  });
+  // Categoria suggerita mentre si scrive il titolo (solo finché la persona non la sceglie da sé)
+  let catScelta = !!(j || preCat);
+  form.cat.addEventListener("change", () => { catScelta = true; $("#cat-hint").hidden = true; });
+  form.title.addEventListener("input", () => {
+    if (catScelta) return;
+    const c = suggerisciCategoria(form.title.value);
+    if (c) { form.cat.value = c; $("#cat-hint").hidden = false; }
   });
   const drawPrev = () => {
     $("#ph-prev").innerHTML = S.photos.map((p, i) => `<div><img src="${esc(p.url)}" alt="Foto ${i + 1}"><button type="button" data-unph="${i}" aria-label="Togli foto ${i + 1}">×</button></div>`).join("");
