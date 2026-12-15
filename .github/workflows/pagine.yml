@@ -1,0 +1,42 @@
+# Brigo.ch — pubblica il sito e crea le pagine per Google.
+# Parte da solo: a ogni modifica su GitHub e una volta all'ora (per aggiungere
+# gli annunci nuovi e togliere quelli scaduti). Si può anche avviare a mano
+# da Actions → "Pubblica Brigo" → Run workflow.
+
+name: Pubblica Brigo
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Crea le pagine
+        run: node pagine.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
