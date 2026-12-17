@@ -121,7 +121,9 @@ form.f{display:grid;gap:12px}
 .narrow{max-width:460px;padding:24px 0 40px}
 .or{display:flex;align-items:center;gap:12px;margin:18px 0 6px;color:var(--mut);font-size:14px}
 .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
-.g-btn{min-height:44px;display:flex;justify-content:flex-start}
+.g-btn{width:100%;max-width:400px;min-height:48px;display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid #DADCE0;border-radius:12px;background:#fff;color:#1F1F1F;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.g-btn:hover{background:#F7F8F8}
+.g-btn:disabled{opacity:.6;cursor:wait}
 .narrow h2{font-size:clamp(28px,4.4vw,38px);margin-bottom:12px}
 .page-title{font-size:clamp(28px,4.4vw,40px);margin:4px 0 16px}
 .sec{margin:24px 0 10px;font-size:20px}
