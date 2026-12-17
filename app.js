@@ -138,7 +138,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 29;
+const APP_V = 30;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -147,6 +147,7 @@ async function checkVersion() {
   } catch {}
 }
 checkVersion();
+try { if (sessionStorage.getItem("brigo-uscito")) { sessionStorage.removeItem("brigo-uscito"); setTimeout(() => toast("Sei uscito"), 300); } } catch {}
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
 
 // ---------- Barra in basso (solo mobile) ----------
@@ -1141,7 +1142,17 @@ async function showMine() {
     if (e.target.id === "logout") {
       const b = e.target;
       if (S.user?.is_anonymous && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Senza email e password perdi questo account: tocca di nuovo per uscire"; return; }
-      await sb.auth.signOut(); toast("Sei uscito"); location.hash = "#/";
+      b.disabled = true;
+      // se il server di Supabase non risponde, esci comunque da questo telefono
+      const { error } = await sb.auth.signOut();
+      if (error) {
+        // il server non ha risposto: cancello l'accesso salvato su questo telefono e riparto da zero
+        console.error(error);
+        try { for (const k of Object.keys(localStorage)) if (/^sb-.*-auth-token/.test(k)) localStorage.removeItem(k); } catch {}
+        try { sessionStorage.setItem("brigo-uscito", "1"); } catch {}
+        location.replace(location.pathname + "#/"); location.reload(); return;
+      }
+      toast("Sei uscito"); location.hash = "#/";
     }
   };
   view.onsubmit = async e => {
