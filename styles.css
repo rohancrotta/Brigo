@@ -119,6 +119,9 @@ form.f{display:grid;gap:12px}
 .drop{position:relative;display:flex;align-items:center;justify-content:center;min-height:56px;border:1.5px dashed var(--mut);border-radius:10px;cursor:pointer;font-weight:600;padding:10px}
 .drop input{position:absolute;opacity:0;width:1px;height:1px}
 .narrow{max-width:460px;padding:24px 0 40px}
+.or{display:flex;align-items:center;gap:12px;margin:18px 0 6px;color:var(--mut);font-size:14px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.g-btn{min-height:44px;display:flex;justify-content:flex-start}
 .narrow h2{font-size:clamp(28px,4.4vw,38px);margin-bottom:12px}
 .page-title{font-size:clamp(28px,4.4vw,40px);margin:4px 0 16px}
 .sec{margin:24px 0 10px;font-size:20px}

@@ -138,7 +138,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 28;
+const APP_V = 29;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -1239,6 +1239,14 @@ async function showUser(id) {
 }
 
 // ---------- Modifica profilo ----------
+// "Rohan Crotta" (da Google) → "Rohan C."
+function suggestedName() {
+  const full = String(S.user?.user_metadata?.full_name || S.user?.user_metadata?.name || "").trim();
+  if (!full || full.includes("@")) return "";
+  const w = full.split(/\s+/);
+  return (w.length > 1 ? `${w[0]} ${w[w.length - 1][0].toUpperCase()}.` : w[0]).slice(0, 40);
+}
+
 function showProfileEdit() {
   const p = S.profile;
   let newAvatar = null, dropAvatar = false;
@@ -1246,7 +1254,7 @@ function showProfileEdit() {
     <p class="mut">È quello che vedono gli altri negli annunci, nelle offerte e sul tuo profilo.</p>
     <form class="f" id="f-prof">
       ${p ? `<div class="av-edit"><span id="av-prev">${avatar(p, 72)}</span><div class="row-btns"><label class="btn ghost" style="cursor:pointer">Cambia foto<input type="file" id="av-in" accept="image/*" hidden></label>${p.avatar ? `<button type="button" class="btn ghost" id="av-del">Togli</button>` : ""}</div></div>` : ""}
-      <label>Nome<input name="name" required maxlength="40" value="${esc(p?.name || "")}" placeholder="Es. Marco R."></label>
+      <label>Nome<input name="name" required maxlength="40" value="${esc(p?.name || suggestedName())}" placeholder="Es. Marco R."></label>
       ${p ? `<label>Zona<select name="zone">${opts(ZONES, p.zone || "", "Non indicata")}</select></label>
       <label>Chi sei e cosa sai fare<textarea name="bio" maxlength="400" placeholder="Es. Giardiniere da 10 anni, lavoro anche il sabato.">${esc(p.bio || "")}</textarea></label>` : ""}
       <p class="err" id="prof-err" hidden></p>
@@ -1294,7 +1302,7 @@ function showProfileEdit() {
 // ---------- Pagine Privacy e Regole ----------
 const GESTORE = "Rohan Crotta, Sementina (Ticino, Svizzera)";
 const CONTATTO = "info@brigo.ch";
-const AGGIORNATO = "13 dicembre 2026";
+const AGGIORNATO = "17 dicembre 2026";
 function showLegal(kind) {
   const mail = `<a href="mailto:${CONTATTO}">${CONTATTO}</a>`;
   const P = {
@@ -1304,7 +1312,7 @@ function showLegal(kind) {
       <p>Brigo.ch è gestito da ${GESTORE}. Per qualsiasi domanda sui tuoi dati scrivi a ${mail}.</p>
       <h3>Quali dati raccogliamo</h3>
       <ul>
-        <li><b>Account:</b> email e password. La password è salvata solo in forma cifrata: nemmeno noi possiamo leggerla.</li>
+        <li><b>Account:</b> email e password. La password è salvata solo in forma cifrata: nemmeno noi possiamo leggerla. Se entri con Google riceviamo da Google solo il tuo nome e la tua email, mai la password del tuo account Google.</li>
         <li><b>Profilo:</b> il nome che scegli, la foto profilo e la presentazione, se le aggiungi.</li>
         <li><b>Quello che pubblichi:</b> annunci con foto, luogo e prezzo, offerte, messaggi in chat e recensioni.</li>
         <li><b>Uso del sito:</b> preferiti, ricerche salvate, notifiche e segnalazioni che fai.</li>
@@ -1326,6 +1334,7 @@ function showLegal(kind) {
         <li><b>Supabase</b>: database, account e foto, su server in Irlanda (UE).</li>
         <li><b>Resend</b>: invio delle email con i codici, da server in Irlanda (UE).</li>
         <li><b>GitHub Pages</b>: pubblica le pagine del sito (non riceve i tuoi dati di account).</li>
+        <li><b>Google</b>: solo se scegli "Continua con Google". Il pulsante viene caricato da Google nella pagina di accesso, e Google ci conferma il tuo nome e la tua email.</li>
         <li><b>jsDelivr</b>: fornisce un componente tecnico del sito; come ogni sito, riceve l'indirizzo IP del tuo dispositivo.</li>
       </ul>
       <p>Alcuni di questi fornitori sono società con sede negli Stati Uniti.</p>
@@ -1387,7 +1396,8 @@ function showLogin(mode) {
   if (S.user && !S.user.is_anonymous) { location.hash = S.profile ? (S.after || "#/") : "#/profilo"; return; }
   const signup = mode === "signup";
   view.innerHTML = `<div class="narrow"><h2>${signup ? "Crea il tuo account" : "Accedi a Brigo"}</h2>
-    <p class="mut">${signup ? "Ti servono solo email e password. Così il tuo account funziona su ogni telefono." : "Entra con email e password."}</p>
+    <p class="mut">${signup ? "Bastano pochi secondi. Il tuo account funziona su ogni telefono." : "Entra con Google oppure con email e password."}</p>
+    ${GOOGLE_CLIENT_ID ? `<div id="g-wrap"><div id="g-btn" class="g-btn"></div><p class="err" id="g-err" hidden></p><div class="or"><span>oppure con email</span></div></div>` : ""}
     <form class="f" id="f-login">
       ${signup ? `<label>Il tuo nome<input name="name" required maxlength="40" autocomplete="name" placeholder="Es. Marco R."><span class="small mut" style="font-weight:400">Lo vedono gli altri negli annunci.</span></label>` : ""}
       <label>Email<input name="email" type="email" required autocomplete="email" autocapitalize="off" placeholder="nome@esempio.ch"></label>
@@ -1399,6 +1409,7 @@ function showLogin(mode) {
     </form>
     <p style="margin-top:20px">${signup ? `Hai già un account? <a href="#/accedi" id="switch">Accedi</a>` : `Sei nuovo? <a href="#/accedi" id="switch">Crea un account</a>`}</p></div>`;
   $("#switch").onclick = e => { e.preventDefault(); showLogin(signup ? "login" : "signup"); };
+  googleButton($("#g-btn"), signup);
   $("#f-login").addEventListener("submit", async e => {
     e.preventDefault();
     const f = new FormData(e.target), btn = e.target.querySelector("button[type=submit]");
@@ -1420,6 +1431,31 @@ function showLogin(mode) {
     }
     if (error) { S.pendingName = null; btn.disabled = false; console.error(error); const m = $("#login-err"); m.hidden = false; m.textContent = authMsg(error); }
   });
+}
+
+// ---------- Accesso con Google (pulsante ufficiale di Google, il token va a Supabase) ----------
+const GOOGLE_CLIENT_ID = "1070608457707-prvmmjesiqf5elnfp3rfcb27qeggm152.apps.googleusercontent.com";
+let gisLoad = null;
+const loadGis = () => gisLoad ||= new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; sc.onload = ok; sc.onerror = () => { gisLoad = null; ko(new Error("gsi")); }; document.head.append(sc); });
+async function sha256hex(t) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
+async function googleButton(el, signup) {
+  if (!el || !GOOGLE_CLIENT_ID) return;
+  const showErr = t => { const m = $("#g-err"); if (m) { m.hidden = false; m.textContent = t; } };
+  try {
+    await loadGis();
+    if (!el.isConnected) return;
+    const raw = crypto.randomUUID() + crypto.randomUUID();
+    google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID, nonce: await sha256hex(raw), ux_mode: "popup", itp_support: true, use_fedcm_for_button: true,
+      callback: async r => {
+        const { error } = await sb.auth.signInWithIdToken({ provider: "google", token: r.credential, nonce: raw });
+        if (error) { console.error(error); showErr("Accesso con Google non riuscito. Riprova oppure usa email e password."); googleButton(el, signup); }
+        // se va bene, l'app riparte da sola (onAuthStateChange)
+      }
+    });
+    el.innerHTML = "";
+    google.accounts.id.renderButton(el, { type: "standard", theme: "outline", size: "large", shape: "rectangular", text: signup ? "signup_with" : "continue_with", logo_alignment: "center", locale: "it", width: Math.min(400, Math.max(240, el.clientWidth || 320)) });
+  } catch (e) { console.error(e); const w = $("#g-wrap"); if (w) w.hidden = true; }
 }
 
 // ---------- Codici via email (conferma account, password dimenticata, cambio email) ----------
@@ -1555,7 +1591,8 @@ sb.auth.onAuthStateChange((event, session) => {
     S.user = session?.user ?? null;
     if (S.ready && S.user?.id === was) return;
     S.profile = await loadProfile();
-    const startName = S.pendingName || S.user?.user_metadata?.name;
+    // nome automatico solo per chi si è registrato con email (chi entra con Google sceglie il nome nella pagina "Come ti chiami?")
+    const startName = S.pendingName || (S.user?.app_metadata?.provider === "email" ? S.user?.user_metadata?.name : null);
     if (S.user && !S.profile && startName) {
       const { error } = await sb.from("profiles").insert({ id: S.user.id, name: String(startName).slice(0, 40) });
       if (error) console.error(error);
