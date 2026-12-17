@@ -22,7 +22,7 @@ create table public.jobs (
   id uuid primary key default gen_random_uuid(),
   owner uuid not null default auth.uid() references public.profiles(id) on delete cascade,
   title text not null check (char_length(title) between 3 and 80),
-  cat text not null check (cat in ('casa','giardino','edilizia','informatica','pulizie','traslochi','auto','lezioni','altro')),
+  cat text not null check (cat in ('casa','giardino','pulizie','traslochi','edilizia','animali','bambini','anziani','lezioni','informatica','auto','commissioni','eventi','benessere','ufficio','altro')),
   place text not null check (char_length(place) between 2 and 40),
   description text not null check (char_length(description) between 5 and 1200),
   budget integer not null check (budget between 1 and 100000),
@@ -515,7 +515,7 @@ create table public.saved_searches (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
   kind text check (kind in ('cerco','offro')),
-  cat text check (cat in ('casa','giardino','edilizia','informatica','pulizie','traslochi','auto','lezioni','altro')),
+  cat text check (cat in ('casa','giardino','pulizie','traslochi','edilizia','animali','bambini','anziani','lezioni','informatica','auto','commissioni','eventi','benessere','ufficio','altro')),
   zone text check (zone in ('bellinzonese','locarnese','luganese','mendrisiotto','trevalli')),
   q text check (char_length(q) between 1 and 60),
   created_at timestamptz not null default now()

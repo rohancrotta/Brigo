@@ -2,7 +2,7 @@
 // Sito statico (GitHub Pages) con Supabase come database, login e foto.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
-import { CATS, ZONES, pulisci, termini, filtroRicerca, suggerisciCategoria } from "./cerca.js?v=26";
+import { CATS, ZONES, pulisci, termini, filtroRicerca, suggerisciCategoria } from "./cerca.js?v=27";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -218,9 +218,16 @@ const ICO = {
   traslochi: '<path d="M2 6h12v10H2z"/><path d="M14 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
   auto: '<path d="M5 17h14v-5l-2-5H7l-2 5z"/><path d="M3 12h18"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/>',
   lezioni: '<path d="M4 19V5a2 2 0 0 1 2-2h14v14H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 0 2 2h14"/>',
+  animali: '<circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>',
+  bambini: '<path d="M9 12h.01M15 12h.01"/><path d="M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5"/><path d="M19 6.3a9 9 0 0 1 1.8 3.9 2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1"/>',
+  anziani: '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>',
+  commissioni: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+  eventi: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+  benessere: '<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>',
+  ufficio: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>',
   altro: '<path d="M3 9h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M8 9V6a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3"/><path d="M3 13h18M10 13v2h4v-2"/>'
 };
-const CAT_COL = { casa: ["#FCE9E1", "#A8380E"], edilizia: ["#FCE9E1", "#A8380E"], giardino: ["#E4F3E8", "#1C6E37"], informatica: ["#EEE9FB", "#4F35A8"], pulizie: ["#E1F4F4", "#0E6464"], traslochi: ["#E6EEFB", "#2552A8"], lezioni: ["#FFF3D6", "#7A4F00"], auto: ["#E6EEFB", "#2552A8"], altro: ["#F3ECE2", "#7A5A2E"] };
+const CAT_COL = { casa: ["#FCE9E1", "#A8380E"], edilizia: ["#FCE9E1", "#A8380E"], giardino: ["#E4F3E8", "#1C6E37"], informatica: ["#EEE9FB", "#4F35A8"], pulizie: ["#E1F4F4", "#0E6464"], traslochi: ["#E6EEFB", "#2552A8"], lezioni: ["#FFF3D6", "#7A4F00"], auto: ["#E6EEFB", "#2552A8"], animali: ["#FDEBDD", "#8A4510"], bambini: ["#FBE7EF", "#9C2457"], anziani: ["#FBE7EF", "#9C2457"], commissioni: ["#E6EEFB", "#2552A8"], eventi: ["#EEE9FB", "#4F35A8"], benessere: ["#E1F4F4", "#0E6464"], ufficio: ["#ECEFF3", "#3B4A5E"], altro: ["#F3ECE2", "#7A5A2E"] };
 const svgI = (inner, w = 24) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 const shortAgo = iso => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);

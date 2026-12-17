@@ -9,24 +9,31 @@
 // 4. un annuncio esce se OGNI parola si trova nel titolo, nella descrizione, nel luogo
 //    oppure corrisponde alla sua categoria.
 
-export const CATS = [["casa","Casa e riparazioni"],["giardino","Giardino"],["edilizia","Edilizia"],["informatica","Informatica"],["pulizie","Pulizie"],["traslochi","Traslochi e trasporti"],["auto","Auto e moto"],["lezioni","Lezioni"],["altro","Altro"]];
+export const CATS = [["casa","Casa e riparazioni"],["giardino","Giardino e piante"],["pulizie","Pulizie e stiro"],["traslochi","Traslochi e sgomberi"],["edilizia","Edilizia e ristrutturazioni"],["animali","Animali"],["bambini","Bambini e babysitter"],["anziani","Anziani e compagnia"],["lezioni","Lezioni e ripetizioni"],["informatica","Informatica e siti web"],["auto","Auto, moto e bici"],["commissioni","Commissioni e passaggi"],["eventi","Eventi, foto e musica"],["benessere","Sport e benessere"],["ufficio","Ufficio, grafica e traduzioni"],["altro","Altro"]];
 export const ZONES = [["bellinzonese","Bellinzonese"],["locarnese","Locarnese e valli"],["luganese","Luganese"],["mendrisiotto","Mendrisiotto"],["trevalli","Tre Valli"]];
 
 // Parole che fanno pensare a una categoria. Basta scriverle una volta:
 // singolare/plurale e verbi vengono gestiti dalla radice.
 export const SINONIMI = {
-  casa: "casa riparazione riparare aggiustare tuttofare manutenzione montaggio montare smontare mobile ikea mensola quadro lampada lampadario rubinetto idraulico scarico lavandino wc elettricista presa interruttore tapparella persiana porta finestra serratura maniglia zanzariera tenda bastone imbiancare imbianchino tinteggiare pittura silicone",
-  giardino: "giardino giardiniere giardinaggio prato erba tosaerba tagliaerba rasaerba siepe potatura potare albero pianta fiore orto foglia decespugliatore irrigazione aiuola ramaglia legna sfalcio neve spalare terrazzo vaso",
-  edilizia: "edilizia muratore muro muratura piastrella piastrellista intonaco cemento calcestruzzo pavimento parquet ristrutturazione ristrutturare scavo cartongesso tetto grondaia carpentiere falegname pittura imbiancare tinteggiare facciata posa",
-  informatica: "informatica computer pc portatile laptop mac macbook stampante wifi internet rete router modem telefono smartphone cellulare iphone android tablet ipad sito software programma virus backup tv televisore configurare installare email",
+  casa: "casa riparazione riparare aggiustare tuttofare manutenzione montaggio montare smontare mobile ikea armadio mensola quadro lampada lampadario rubinetto idraulico scarico lavandino wc elettricista presa interruttore tapparella persiana porta finestra serratura maniglia zanzariera tenda bastone imbiancare imbianchino tinteggiare pittura silicone elettrodomestico lavatrice",
+  giardino: "giardino giardiniere giardinaggio prato erba erbaccia tosaerba tagliaerba rasaerba siepe potatura potare albero pianta fiore orto foglia decespugliatore irrigazione aiuola ramaglia legna sfalcio neve spalare terrazzo balcone vaso annaffiare innaffiare scarpata",
+  edilizia: "edilizia edile muratore muro muretto muratura piastrella piastrellista intonaco cemento calcestruzzo pavimento parquet ristrutturazione ristrutturare scavo cartongesso tetto grondaia carpentiere falegname facciata posa impresa",
+  informatica: "informatica informatico computer pc portatile laptop mac macbook stampante wifi internet rete router modem telefono smartphone cellulare iphone android tablet ipad sito web software programma app virus backup tv televisore configurare installare email",
   pulizie: "pulizie pulizia pulire governante colf domestica stiro stirare vetro lavare riordino riordinare igienizzare polvere fine locazione appartamento bucato",
-  traslochi: "trasloco traslocare trasporto trasportare furgone sgombero sgomberare svuotare cantina solaio smaltimento discarica consegna ritiro spostare scatoloni facchino",
-  auto: "auto automobile macchina moto motorino scooter gomme pneumatici lavaggio meccanico officina bici bicicletta collaudo carrozzeria batteria",
-  lezioni: "lezione ripetizione ripetizioni insegnante docente maestro matematica inglese tedesco francese italiano latino fisica chimica scuola compiti esame musica chitarra pianoforte batteria canto corso tutor",
-  altro: "babysitter babysitting bambino bambini animale cane gatto dogsitter spesa commissione anziano compagnia fotografo fotografia video dj evento festa"
+  traslochi: "trasloco traslocare trasporto trasportare furgone sgombero sgomberare svuotare cantina solaio garage smaltimento discarica spostare scatoloni facchino",
+  auto: "auto automobile macchina moto motorino scooter gomme pneumatici lavaggio meccanico officina bici bicicletta collaudo carrozzeria batteria freccia frecce",
+  lezioni: "lezione ripetizione ripetizioni insegnante docente maestro matematica inglese tedesco francese italiano latino fisica chimica scuola compiti esame musica chitarra pianoforte canto corso tutor",
+  animali: "animale cane cani gatto gatti cucciolo dogsitter petsitter pet sitter passeggiata passeggiare toelettatura addestramento addestratore cavallo coniglio criceto pesci acquario veterinario lettiera pensione",
+  bambini: "bambino bambini bimbo bimbi babysitter babysitting baby sitter neonato tata ragazzo ragazzi asilo nido scuolabus",
+  anziani: "anziano anziani nonno nonna compagnia assistenza badante accompagnare accompagnamento lettura solitudine",
+  commissioni: "commissione commissioni spesa supermercato farmacia pacco pacchi consegna consegnare ritiro ritirare passaggio passaggi autista accompagno aeroporto stazione coda",
+  eventi: "evento eventi festa feste compleanno matrimonio battesimo fotografo fotografia foto video videomaker dj musica musicista band animatore animazione catering cameriere barista cuoco torta addobbi allestimento",
+  benessere: "sport benessere palestra allenamento allenare personal trainer scheda fitness yoga pilates nuoto tennis calcio dieta parrucchiere parrucchiera capelli barbiere estetista unghie manicure trucco massaggio",
+  ufficio: "ufficio segretaria segreteria amministrazione contabilità fattura dichiarazione imposte tasse excel word documento curriculum cv traduzione tradurre traduttore grafica grafico logo volantino biglietti social instagram marketing correzione",
+  altro: "altro varie"
 };
 
-const PAROLE_VUOTE = new Set("a ad al alla alle allo ai agli c che chi ci con da dal dalla dalle dei del della delle di e ed gli i il in la le lo mi mio mia ne nel nella o per qualcuno qualcosa qualcuna se si su sul sulla ti tra fra un una uno cerco cerca cercasi serve servono offro offre bisogno ho urgente aiuto lavoro lavori lavoretto lavoretti persona fare".split(" "));
+const PAROLE_VUOTE = new Set("a ad al alla alle allo ai agli c che chi ci con da dal dalla dalle dei del della delle di e ed gli i il in la le lo mi mio mia ne nel nella o per qualcuno qualcosa qualcuna se si su sul sulla ti tra fra un una uno cerco cerca cercasi serve servono offro offre bisogno ho urgente aiuto lavoro lavori lavoretto lavoretti persona fare portare porto portarlo portarla".split(" "));
 
 const senzaAccenti = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 

@@ -14,7 +14,7 @@ Lavoretti in Ticino: chi ha bisogno pubblica un annuncio con il prezzo che offre
 | `app.js` | Tutto il funzionamento: annunci, offerte, chat, foto, recensioni, login |
 | `config.js` | **L'unico file da modificare**: l'indirizzo e la chiave di Supabase |
 | `supabase/schema.sql` | Crea il database completo con le regole di sicurezza (per un'installazione da zero) |
-| `supabase/notifiche.sql`, `supabase/aggiornamento-2.sql` | Aggiornamenti da eseguire, in quest'ordine, su un database creato prima |
+| `supabase/notifiche.sql`, `supabase/aggiornamento-2.sql`, `supabase/categorie-2.sql` | Aggiornamenti da eseguire, in quest'ordine, su un database creato prima |
 | `supabase/email-notifiche.sql` | Email (via Resend) quando arriva un'offerta o un messaggio; ognuno le può spegnere in Impostazioni |
 | `favicon.svg`, `icon-192.png`, `icon-512.png`, `manifest.webmanifest` | Logo e icona per aggiungere l'app alla schermata Home del telefono |
 
