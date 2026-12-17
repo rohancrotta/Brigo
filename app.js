@@ -139,7 +139,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 35;
+const APP_V = 36;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -218,9 +218,9 @@ const ICO = {
   traslochi: '<path d="M2 6h12v10H2z"/><path d="M14 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
   auto: '<path d="M5 17h14v-5l-2-5H7l-2 5z"/><path d="M3 12h18"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/>',
   lezioni: '<path d="M4 19V5a2 2 0 0 1 2-2h14v14H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 0 2 2h14"/>',
-  altro: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'
+  altro: '<path d="M3 9h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M8 9V6a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3"/><path d="M3 13h18M10 13v2h4v-2"/>'
 };
-const CAT_COL = { casa: ["#FCE9E1", "#A8380E"], edilizia: ["#FCE9E1", "#A8380E"], giardino: ["#E4F3E8", "#1C6E37"], informatica: ["#EEE9FB", "#4F35A8"], pulizie: ["#E1F4F4", "#0E6464"], traslochi: ["#E6EEFB", "#2552A8"], lezioni: ["#FFF3D6", "#7A4F00"], auto: ["#E6EEFB", "#2552A8"], altro: ["#F0F0F0", "#474747"] };
+const CAT_COL = { casa: ["#FCE9E1", "#A8380E"], edilizia: ["#FCE9E1", "#A8380E"], giardino: ["#E4F3E8", "#1C6E37"], informatica: ["#EEE9FB", "#4F35A8"], pulizie: ["#E1F4F4", "#0E6464"], traslochi: ["#E6EEFB", "#2552A8"], lezioni: ["#FFF3D6", "#7A4F00"], auto: ["#E6EEFB", "#2552A8"], altro: ["#F3ECE2", "#7A5A2E"] };
 const svgI = (inner, w = 24) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 const shortAgo = iso => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
