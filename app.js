@@ -138,7 +138,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 32;
+const APP_V = 33;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -245,7 +245,7 @@ function jobRow(j) {
     <span class="rb"><span class="rt">${esc(j.title)}</span><span class="rm">${tags.join("")}<span class="rx">${bits.join(" · ")}</span></span></span>
     <span class="rp">${chf(j.budget)}${j.price_unit === "ora" ? "<small>/h</small>" : ""}${urg}</span></a></article>`;
 }
-const card = j => isMobile() ? jobRow(j) : jobCard(j);
+const card = j => jobRow(j);
 
 const MKINDS = [["", "Tutti"], ["cerco", "Cercano"], ["offro", "Offrono"]];
 const icoSearch = () => svgI('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 18);
@@ -259,18 +259,35 @@ function mobileBar() {
   if (c) { c.textContent = n; c.hidden = !n; }
   if (fb) fb.setAttribute("aria-label", n ? `Filtri, ${n} attivi` : "Filtri");
   for (const x of view.querySelectorAll(".m-chips [data-kind]")) x.setAttribute("aria-pressed", x.dataset.kind === S.f.kind);
+  for (const x of view.querySelectorAll(".d-side [data-k]")) x.setAttribute("aria-pressed", S.f[x.dataset.k] === x.dataset.v);
 }
 
 function showMobileList() {
+  const dchips = (key, list, first) => (first ? [["", first], ...list] : list).map(([k, n]) => `<button type="button" class="fchip" data-k="${key}" data-v="${k}" aria-pressed="${S.f[key] === k}">${n}</button>`).join("");
   view.innerHTML = `<section class="m-list">
+    <div class="d-intro"><h1>Lavoretti in Ticino</h1><p>Pubblica cosa ti serve e quanto offri, ricevi proposte e scegli tu. Oppure offri un servizio.</p></div>
+    <div class="m-grid">
+    <aside class="d-side" aria-label="Filtri">
+      <section><h3>Tipo di annuncio</h3><div class="f-seg" role="group" aria-label="Tipo di annuncio">${MKINDS.map(([k, n]) => `<button type="button" data-k="kind" data-v="${k}" aria-pressed="${S.f.kind === k}">${n}</button>`).join("")}</div></section>
+      <section><h3>Zona</h3><div class="f-chips">${dchips("zone", ZONES, "Tutto il Ticino")}</div></section>
+      <section><h3>Categoria</h3><div class="f-chips">${dchips("cat", CATS, "Tutte")}</div></section>
+      <section><h3>Ordina per</h3><div class="f-chips">${dchips("sort", SORTS)}</div></section>
+      <button type="button" class="btn ghost f-alert" id="d-alert">${bellPlus()}Avvisami per nuovi annunci con questi filtri</button>
+    </aside>
+    <div class="m-main">
     <div class="m-sticky"><label class="m-q">${icoSearch()}<input id="q" type="search" placeholder="Cerca: siepe, trasloco, PC…" aria-label="Cerca annunci" value="${esc(S.f.q)}" enterkeyhint="search"></label>
       <button class="m-fbtn" id="f-open" type="button">${icoSliders()}Filtri<span class="m-fcount" id="m-fcount" hidden>0</span></button></div>
     <div class="m-chips" role="group" aria-label="Tipo di annuncio">${KINDS.map(([k, n]) => `<button type="button" data-kind="${k}" aria-pressed="${k === S.f.kind}">${n}</button>`).join("")}</div>
     <div class="m-bar"><h1 id="m-zone"></h1><button type="button" id="m-sort"></button></div>
     <p class="small mut m-status" id="status">Caricamento annunci…</p>
     <div class="list m-rows" id="list"></div>
-    <div class="more-wrap"><button class="btn ghost" id="more" hidden>Mostra altri annunci</button></div></section>`;
+    <div class="more-wrap"><button class="btn ghost" id="more" hidden>Mostra altri annunci</button></div></div></div></section>`;
   mobileBar();
+  view.querySelector(".d-side").onclick = e => {
+    const b = e.target.closest("[data-k]");
+    if (b) { S.f[b.dataset.k] = b.dataset.v; saveFilters(); mobileBar(); loadList(); return; }
+    if (e.target.closest("#d-alert")) saveSearch();
+  };
   let t;
   $("#q").addEventListener("input", e => { S.f.q = e.target.value; clearTimeout(t); t = setTimeout(loadList, 300); });
   $("#q").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
@@ -321,7 +338,7 @@ function openFilters() {
 }
 
 function showList() {
-  if (isMobile()) return showMobileList();
+  return showMobileList();
   view.innerHTML = `<section>
     <div class="intro"><h1>Hai un lavoretto da fare? Chi lo sa fare ti fa un'offerta.</h1>
     <p>Pubblichi cosa ti serve e quanto offri, ricevi proposte, scegli tu. Oppure offri tu un servizio.</p></div>
@@ -394,7 +411,7 @@ async function loadList(more = false) {
   $("#status").textContent = "";
   if (more) list.insertAdjacentHTML("beforeend", rows.map(card).join(""));
   else list.innerHTML = rows.length ? rows.map(card).join("")
-    : `<div class="empty">Nessun annuncio con questi filtri.<br>${isMobile() ? "In <b>Filtri</b> puoi chiedere di essere avvisato" : "Tocca <b>Avvisami</b> e ti avvisiamo"} quando ne arriva uno.<br><br><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></div>`;
+    : `<div class="empty">Nessun annuncio con questi filtri.<br>${isMobile() ? "In <b>Filtri</b> puoi chiedere di essere avvisato" : "Con <b>Avvisami</b>, a sinistra, ti avvisiamo"} quando ne arriva uno.<br><br><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></div>`;
   if (btn) btn.hidden = !hasMore;
   list.onclick = e => { if (e.target.closest("a.jlink")) S.listBack = { key: listKey(), n: list.querySelectorAll(".job").length, y: window.scrollY }; };
   if (back) requestAnimationFrame(() => window.scrollTo(0, back.y));
