@@ -138,7 +138,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 31;
+const APP_V = 32;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -1345,7 +1345,7 @@ function showLegal(kind) {
         <li><b>Supabase</b>: database, account e foto, su server in Irlanda (UE).</li>
         <li><b>Resend</b>: invio delle email con i codici, da server in Irlanda (UE).</li>
         <li><b>GitHub Pages</b>: pubblica le pagine del sito (non riceve i tuoi dati di account).</li>
-        <li><b>Google</b>: solo se scegli "Continua con Google". Accedi sulla pagina di Google, che ci conferma il tuo nome e la tua email.</li>
+        <li><b>Google</b>: solo se scegli "Continua con Google". Nella pagina di accesso il pulsante viene caricato da Google; accedi con Google, che ci conferma il tuo nome e la tua email.</li>
         <li><b>jsDelivr</b>: fornisce un componente tecnico del sito; come ogni sito, riceve l'indirizzo IP del tuo dispositivo.</li>
       </ul>
       <p>Alcuni di questi fornitori sono società con sede negli Stati Uniti.</p>
@@ -1408,7 +1408,7 @@ function showLogin(mode) {
   const signup = mode === "signup";
   view.innerHTML = `<div class="narrow"><h2>${signup ? "Crea il tuo account" : "Accedi a Brigo"}</h2>
     <p class="mut">${signup ? "Bastano pochi secondi. Il tuo account funziona su ogni telefono." : "Entra con Google oppure con email e password."}</p>
-    ${GOOGLE_ON ? `<div id="g-wrap"><button type="button" id="g-btn" class="g-btn">${G_LOGO}<span>Continua con Google</span></button><p class="err" id="g-err" hidden></p><div class="or"><span>oppure con email</span></div></div>` : ""}
+    ${GOOGLE_ON ? `<div id="g-wrap"><div id="g-gis" class="g-gis" hidden></div><button type="button" id="g-btn" class="g-btn">${G_LOGO}<span>Continua con Google</span></button><p class="err" id="g-err" hidden></p><div class="or"><span>oppure con email</span></div></div>` : ""}
     <form class="f" id="f-login">
       ${signup ? `<label>Il tuo nome<input name="name" required maxlength="40" autocomplete="name" placeholder="Es. Marco R."><span class="small mut" style="font-weight:400">Lo vedono gli altri negli annunci.</span></label>` : ""}
       <label>Email<input name="email" type="email" required autocomplete="email" autocapitalize="off" placeholder="nome@esempio.ch"></label>
@@ -1420,7 +1420,7 @@ function showLogin(mode) {
     </form>
     <p style="margin-top:20px">${signup ? `Hai già un account? <a href="#/accedi" id="switch">Accedi</a>` : `Sei nuovo? <a href="#/accedi" id="switch">Crea un account</a>`}</p></div>`;
   $("#switch").onclick = e => { e.preventDefault(); showLogin(signup ? "login" : "signup"); };
-  if ($("#g-btn")) $("#g-btn").onclick = e => googleLogin(e.currentTarget);
+  setupGoogle(signup);
   $("#f-login").addEventListener("submit", async e => {
     e.preventDefault();
     const f = new FormData(e.target), btn = e.target.querySelector("button[type=submit]");
@@ -1445,14 +1445,53 @@ function showLogin(mode) {
 }
 
 // ---------- Accesso con Google ----------
-// Si va sulla pagina di Google e si torna su brigo.ch già dentro (lo gestisce Supabase).
+// 1) Pulsante ufficiale di Google in una finestrella: Google mostra "brigo.ch".
+// 2) Se il pulsante non si carica o la finestrella non si apre, si va sulla pagina di Google (via Supabase).
 const GOOGLE_ON = true;
+const GOOGLE_CLIENT_ID = "1070608457707-prvmmjesiqf5elnfp3rfcb27qeggm152.apps.googleusercontent.com";
 const G_LOGO = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
-async function googleLogin(btn) {
-  btn.disabled = true;
+const gErr = () => { const m = $("#g-err"); if (m) { m.hidden = false; m.textContent = "Accesso con Google non riuscito. Riprova oppure usa email e password."; } };
+async function googleRedirect(btn) {
+  if (btn) btn.disabled = true;
   try { if (S.after) localStorage.setItem("fixo-after", S.after); } catch {}
   const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + "/", queryParams: { prompt: "select_account" } } });
-  if (error) { console.error(error); btn.disabled = false; const m = $("#g-err"); if (m) { m.hidden = false; m.textContent = "Accesso con Google non riuscito. Riprova oppure usa email e password."; } }
+  if (error) { console.error(error); if (btn) btn.disabled = false; gErr(); }
+}
+let gisLoad = null;
+const loadGis = () => gisLoad ||= new Promise((ok, ko) => {
+  const sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.async = true;
+  sc.onload = ok; sc.onerror = () => { gisLoad = null; ko(new Error("gsi")); }; document.head.append(sc);
+  setTimeout(() => ko(new Error("gsi timeout")), 6000);
+});
+async function sha256hex(t) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
+async function setupGoogle(signup) {
+  const own = $("#g-btn"), box = $("#g-gis");
+  if (!own) return;
+  own.onclick = e => googleRedirect(e.currentTarget);   // riserva, visibile finché il pulsante di Google non è pronto
+  try {
+    await loadGis();
+    if (!box?.isConnected) return;
+    const raw = crypto.randomUUID() + crypto.randomUUID();
+    google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID, nonce: await sha256hex(raw), ux_mode: "popup", use_fedcm_for_button: false, auto_select: false,
+      callback: async r => {
+        const { error } = await sb.auth.signInWithIdToken({ provider: "google", token: r.credential, nonce: raw });
+        if (error) { console.error(error); gErr(); }
+      }
+    });
+    // se dopo il clic la finestrella di Google non si apre (la pagina non perde il fuoco), usa la pagina di Google
+    let waiting = null;
+    const opened = () => { clearTimeout(waiting); waiting = null; };
+    window.addEventListener("blur", opened);
+    google.accounts.id.renderButton(box, {
+      type: "standard", theme: "outline", size: "large", shape: "rectangular", text: signup ? "signup_with" : "continue_with",
+      logo_alignment: "center", locale: "it", width: Math.min(400, Math.max(240, box.parentElement.clientWidth || 320)),
+      click_listener: () => { clearTimeout(waiting); waiting = setTimeout(() => { if (document.hasFocus() && $("#g-btn")) googleRedirect(); }, 2500); }
+    });
+    // mostra il pulsante di Google al posto del nostro solo quando è davvero disegnato
+    for (let i = 0; i < 20 && !box.querySelector("iframe"); i++) await new Promise(r => setTimeout(r, 150));
+    if (box.querySelector("iframe")) { own.hidden = true; box.hidden = false; }
+  } catch (e) { console.warn("Google: uso la pagina di accesso", e); }
 }
 
 // ---------- Codici via email (conferma account, password dimenticata, cambio email) ----------
