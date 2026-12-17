@@ -105,6 +105,7 @@ async function route() {
   if (h !== "#/" && h !== "#" && !h.startsWith("#/a/")) S.listBack = null;
   view.onclick = null; view.onsubmit = null; view.onchange = null;
   window.scrollTo(0, 0);
+  view.dataset.page = (h.split("/")[1] || "home").split("?")[0] || "home";
   setBnav(h);
   refreshBadge();
   let m;
@@ -138,7 +139,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 33;
+const APP_V = 34;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -206,7 +207,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-fav]
 // Sotto i 768px la lista ha una grafica sua (righe compatte + pannello Filtri); il desktop resta com'era
 const mobileMq = window.matchMedia("(max-width: 767px)");
 const isMobile = () => mobileMq.matches;
-mobileMq.addEventListener?.("change", () => { const h = location.hash || "#/"; if (S.ready && (h === "#/" || h === "#")) { closeFilters(); showList(); } });
+mobileMq.addEventListener?.("change", () => { const h = location.hash || "#/"; if (S.ready && (h === "#/" || h === "#" || h.startsWith("#/a/"))) { closeFilters(); route(); } });
 
 const ICO = {
   casa: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
@@ -456,19 +457,19 @@ async function showDetail(id) {
   if (j.urgent && j.status === "aperto") tags.push(`<span class="tag urgent">Urgente</span>`);
   if (j.demo) tags.unshift(DEMO_TAG);
 
-  let h = `<a class="back" href="#/">← Annunci</a>
-  <div class="d-head"><div><div class="tags">${tags.join("")}</div><h2>${esc(j.title)}</h2></div>
-    <div class="d-price"><div class="small mut">${offro ? "tariffa" : "offre"}</div><div class="price">${price(j)}</div></div></div>
-  ${(j.photos || []).length ? `<div class="gal">${j.photos.map((p, i) => `<button data-zoom="${esc(photoUrl(p))}" aria-label="Ingrandisci foto ${i + 1}"><img src="${esc(photoUrl(p))}" alt="Foto ${i + 1} dell'annuncio" loading="lazy"></button>`).join("")}</div>` : ""}
-  <p class="d-body">${esc(j.description)}</p>
+  const headH = `<div class="d-head"><div><div class="tags">${tags.join("")}</div><h2>${esc(j.title)}</h2></div>
+    <div class="d-price"><div class="small mut">${offro ? "tariffa" : "offre"}</div><div class="price">${price(j)}</div></div></div>`;
+  const galH = (j.photos || []).length ? `<div class="gal">${j.photos.map((p, i) => `<button data-zoom="${esc(photoUrl(p))}" aria-label="Ingrandisci foto ${i + 1}"><img src="${esc(photoUrl(p))}" alt="Foto ${i + 1} dell'annuncio" loading="${i ? "lazy" : "eager"}"></button>`).join("")}</div>` : "";
+  const bodyH = `<p class="d-body">${esc(j.description)}</p>
   <div class="facts">
     <span><b>Dove:</b> ${esc(j.place)}, ${esc(zoneName(j.zone))}</span>
     <span><b>Categoria:</b> ${esc(catName(j.cat))}</span>
     ${j.due_date && !offro ? `<span><b>Entro:</b> ${esc(dayLabel(j.due_date))}</span>` : ""}
-  </div>
-  <a class="person" href="#/u/${esc(j.owner)}">${avatar(owner, 44)}<span><b>${esc(owner.name)}</b> ${stars(R[j.owner])}<br><span class="small mut">Pubblicato ${ago(j.created_at)}${j.updated_at ? " · modificato " + ago(j.updated_at) : ""}</span></span></a>
-  <div class="d-actions"><button class="btn ghost fav-btn ${fav ? "on" : ""}" data-fav="${esc(j.id)}" data-text="1" aria-pressed="${fav}" aria-label="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}">${heart(fav)}<span>${fav ? "Salvato" : "Salva"}</span></button>
+  </div>`;
+  const personH = `<a class="person" href="#/u/${esc(j.owner)}">${avatar(owner, 44)}<span><b>${esc(owner.name)}</b> ${stars(R[j.owner])}<br><span class="small mut">Pubblicato ${ago(j.created_at)}${j.updated_at ? " · modificato " + ago(j.updated_at) : ""}</span></span></a>`;
+  const actionsH = `<div class="d-actions"><button class="btn ghost fav-btn ${fav ? "on" : ""}" data-fav="${esc(j.id)}" data-text="1" aria-pressed="${fav}" aria-label="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}">${heart(fav)}<span>${fav ? "Salvato" : "Salva"}</span></button>
     <button class="btn ghost" data-act="share">Condividi</button></div>`;
+  let h = "";
 
   if (mine) {
     const left = daysLeft(j);
@@ -519,8 +520,17 @@ async function showDetail(id) {
         <div><button class="btn p" type="submit">Invia offerta</button></div></form></div>`;
   } else h += `<div class="box"><p style="margin:0" class="mut">${exp ? "Questo annuncio è scaduto." : j.status === "chiuso" ? "Questo annuncio è stato chiuso." : "Questo lavoro è già stato assegnato."}</p></div>`;
 
-  if (me && !mine && !j.demo) h += reportBox({ job_id: j.id }, "Segnala questo annuncio");
-  view.innerHTML = h;
+  const reportH = me && !mine && !j.demo ? reportBox({ job_id: j.id }, "Segnala questo annuncio") : "";
+  const backH = `<a class="back" href="#/">← Annunci</a>`;
+  if (isMobile()) view.innerHTML = backH + headH + galH + bodyH + personH + actionsH + h + reportH;
+  else {
+    // computer: foto e descrizione a sinistra, prezzo, autore e offerte a destra (come i grandi marketplace)
+    const [bg, fg] = CAT_COL[j.cat] || CAT_COL.altro;
+    const noPhoto = `<div class="dp-nophoto" style="background:${bg};color:${fg}">${svgI(ICO[j.cat] || ICO.altro, 56)}</div>`;
+    view.innerHTML = `${backH}<div class="dp">
+      <div class="dp-main">${galH || noPhoto}<h3 class="dp-sub">Descrizione</h3>${bodyH}${reportH}</div>
+      <aside class="dp-side"><div class="dp-card">${headH}${personH}${actionsH}</div>${h}</aside></div>`;
+  }
   if (me) markRead(id);
   bindDetail(j, offers, acc);
 }
