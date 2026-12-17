@@ -139,7 +139,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 34;
+const APP_V = 35;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -1170,16 +1170,7 @@ async function showMine() {
       const b = e.target;
       if (S.user?.is_anonymous && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Senza email e password perdi questo account: tocca di nuovo per uscire"; return; }
       b.disabled = true;
-      // se il server di Supabase non risponde, esci comunque da questo telefono
-      const { error } = await sb.auth.signOut();
-      if (error) {
-        // il server non ha risposto: cancello l'accesso salvato su questo telefono e riparto da zero
-        console.error(error);
-        try { for (const k of Object.keys(localStorage)) if (/^sb-.*-auth-token/.test(k)) localStorage.removeItem(k); } catch {}
-        try { sessionStorage.setItem("brigo-uscito", "1"); } catch {}
-        location.replace(location.pathname + "#/"); location.reload(); return;
-      }
-      toast("Sei uscito"); location.hash = "#/";
+      await logout();
     }
   };
   view.onsubmit = async e => {
@@ -1231,15 +1222,69 @@ async function showMine() {
 const gear = () => `<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
 
 // Pulsante account in alto: foto o iniziale se sei entrato, "Accedi" se no
+// Esci (anche se il server di Supabase non risponde)
+async function logout() {
+  const { error } = await sb.auth.signOut();
+  if (error) {
+    // il server non ha risposto: cancello l'accesso salvato su questo dispositivo e riparto da zero
+    console.error(error);
+    try { for (const k of Object.keys(localStorage)) if (/^sb-.*-auth-token/.test(k)) localStorage.removeItem(k); } catch {}
+    try { sessionStorage.setItem("brigo-uscito", "1"); } catch {}
+    location.replace(location.pathname + "#/"); location.reload(); return;
+  }
+  toast("Sei uscito"); location.hash = "#/";
+}
+
+// Menu a tendina dell'account (computer): si apre passando col mouse sul nome
+const MENU_IC = {
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
+  tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>'
+};
+function acctMenu() {
+  const it = (href, ic, txt, tab) => `<a role="menuitem" href="${href}"${tab ? ` data-mtab="${tab}"` : ""}>${svgI(MENU_IC[ic], 18)}<span>${txt}</span></a>`;
+  return `<div class="acct-menu" role="menu" aria-label="Menu account">
+    <div class="am-head">${avatar(S.profile, 40)}<span><b>${esc(S.profile.name)}</b><span class="small mut">${esc(S.user.email || "")}</span></span></div>
+    ${it("#/u/" + esc(S.user.id), "user", "Il mio profilo pubblico")}
+    <div class="am-sep"></div>
+    ${it("#/miei", "list", "I miei annunci", "annunci")}
+    ${it("#/miei", "tag", "Le mie offerte", "offerte")}
+    ${it("#/preferiti", "heart", "Preferiti")}
+    ${it("#/miei", "bell", "Avvisi di ricerca", "avvisi")}
+    ${it("#/messaggi", "chat", "Messaggi")}
+    <div class="am-sep"></div>
+    ${it("#/impostazioni", "gear", "Impostazioni")}
+    <button type="button" role="menuitem" class="am-out">${svgI(MENU_IC.out, 18)}<span>Esci</span></button>
+  </div>`;
+}
+
 function updateHeader() {
   const p = $("#bn-prof");
   if (p) { p.href = S.user ? "#/miei" : "#/accedi"; p.lastChild.textContent = S.user ? "Profilo" : "Accedi"; }
   const a = $("#nav-acct"); if (!a) return;
+  let w = a.parentElement;
+  if (!w.classList.contains("acct-wrap")) {
+    w = document.createElement("div"); w.className = "acct-wrap"; a.before(w); w.append(a);
+    w.addEventListener("click", async e => {
+      const m = e.target.closest(".acct-menu a, .am-out"); if (!m) return;
+      w.classList.add("closed"); setTimeout(() => w.classList.remove("closed"), 400);
+      if (m.classList.contains("am-out")) { e.preventDefault(); return logout(); }
+      if (m.dataset.mtab) { S.mineTab = m.dataset.mtab; if (location.hash === "#/miei") { e.preventDefault(); showMine(); } }
+    });
+    w.addEventListener("keydown", e => { if (e.key === "Escape") { w.classList.add("closed"); a.focus(); setTimeout(() => w.classList.remove("closed"), 400); } });
+  }
+  w.querySelector(".acct-menu")?.remove();
   if (S.user && S.profile) {
-    a.innerHTML = avatar(S.profile, 34) + `<span class="acct-name">${esc(S.profile.name.split(" ")[0])}</span>`;
-    a.href = "#/miei"; a.classList.add("on"); a.setAttribute("aria-label", "Il mio account");
+    a.innerHTML = avatar(S.profile, 34) + `<span class="acct-name">${esc(S.profile.name.split(" ")[0])}</span>${svgI('<path d="M6 9l6 6 6-6"/>', 16)}`;
+    a.href = "#/miei"; a.classList.add("on"); a.setAttribute("aria-label", "Il mio account"); a.setAttribute("aria-haspopup", "menu");
+    w.insertAdjacentHTML("beforeend", acctMenu());
   } else {
-    a.innerHTML = `<span>Accedi</span>`; a.href = "#/accedi"; a.classList.remove("on"); a.setAttribute("aria-label", "Accedi");
+    a.innerHTML = `<span>Accedi</span>`; a.href = "#/accedi"; a.classList.remove("on"); a.setAttribute("aria-label", "Accedi"); a.removeAttribute("aria-haspopup");
   }
 }
 
