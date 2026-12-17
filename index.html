@@ -21,7 +21,8 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=25">
+<link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin media="(max-width: 767px)">
+<link rel="stylesheet" href="styles.css?v=27">
 </head>
 <body>
 <header class="top">
@@ -51,6 +52,14 @@
   <p class="small foot-links"><a href="/lavoretti/">Tutte le zone e categorie</a> · <a href="#/regole">Regole</a> · <a href="#/privacy">Privacy</a></p>
 </footer>
 
-<script type="module" src="app.js?v=26"></script>
+<nav class="bnav" aria-label="Menu principale">
+  <a href="#/" data-bn="annunci"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Annunci</a>
+  <a href="#/preferiti" data-bn="preferiti"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/></svg>Preferiti</a>
+  <a href="#/nuovo" data-bn="pubblica" class="bn-plus" aria-label="Pubblica un annuncio"><span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></a>
+  <a href="#/messaggi" data-bn="messaggi"><span class="bn-ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="bn-dot" id="bn-dot" hidden></span></span>Messaggi</a>
+  <a href="#/accedi" data-bn="profilo" id="bn-prof"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Accedi</a>
+</nav>
+
+<script type="module" src="app.js?v=27"></script>
 </body>
 </html>

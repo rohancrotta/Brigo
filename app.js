@@ -105,6 +105,7 @@ async function route() {
   if (h !== "#/" && h !== "#" && !h.startsWith("#/a/")) S.listBack = null;
   view.onclick = null; view.onsubmit = null; view.onchange = null;
   window.scrollTo(0, 0);
+  setBnav(h);
   refreshBadge();
   let m;
   try {
@@ -114,6 +115,7 @@ async function route() {
     if (h.startsWith("#/nuovo?")) { const p = new URLSearchParams(h.slice(8)); return needAuth() && showForm(null, { cat: p.get("cat"), zone: p.get("zona"), kind: p.get("tipo") }); }
     if ((m = h.match(/^#\/modifica\/([0-9a-f-]{36})$/))) return needAuth() && showForm(m[1]);
     if (h === "#/miei") return needAuth() && showMine();
+    if (h === "#/preferiti") { S.mineTab = "preferiti"; return needAuth() && showMine(); }
     if (h === "#/impostazioni") return needAuth() && showMine();
     if (h === "#/notifiche") return needAuth() && showNotifs();
     if (h === "#/password") return showForgot();
@@ -136,7 +138,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 25;
+const APP_V = 27;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -146,6 +148,19 @@ async function checkVersion() {
 }
 checkVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
+
+// ---------- Barra in basso (solo mobile) ----------
+function setBnav(h) {
+  const on = h === "#/" || h === "#" || h.startsWith("#/a/") ? "annunci"
+    : h === "#/preferiti" ? "preferiti"
+    : h === "#/messaggi" || h.startsWith("#/chat/") ? "messaggi"
+    : /^#\/(miei|impostazioni|profilo|accedi|codice|password)/.test(h) ? "profilo"
+    : h.startsWith("#/nuovo") ? "pubblica" : "";
+  for (const a of document.querySelectorAll(".bnav [data-bn]")) {
+    if (a.dataset.bn === on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+  document.body.classList.toggle("in-chat", h.startsWith("#/chat/"));
+}
 
 // ---------- Schede annuncio ----------
 function jobCard(j, extra = "") {
@@ -187,7 +202,125 @@ async function toggleFav(btn) {
 document.addEventListener("click", e => { const b = e.target.closest("[data-fav]"); if (b) { e.preventDefault(); toggleFav(b); } });
 
 // ---------- Lista annunci ----------
+// Sotto i 768px la lista ha una grafica sua (righe compatte + pannello Filtri); il desktop resta com'era
+const mobileMq = window.matchMedia("(max-width: 767px)");
+const isMobile = () => mobileMq.matches;
+mobileMq.addEventListener?.("change", () => { const h = location.hash || "#/"; if (S.ready && (h === "#/" || h === "#")) { closeFilters(); showList(); } });
+
+const ICO = {
+  casa: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+  edilizia: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v6M15 10v5M9 15v5"/>',
+  giardino: '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10z"/><path d="M2 21c0-3 1.9-5.4 5.2-6.1"/>',
+  informatica: '<rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 19h20"/>',
+  pulizie: '<path d="M14 3l-3 9"/><path d="M6 12h10l2 9H4z"/><path d="M9 16v5M13 16v5"/>',
+  traslochi: '<path d="M2 6h12v10H2z"/><path d="M14 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  auto: '<path d="M5 17h14v-5l-2-5H7l-2 5z"/><path d="M3 12h18"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/>',
+  lezioni: '<path d="M4 19V5a2 2 0 0 1 2-2h14v14H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 0 2 2h14"/>',
+  altro: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'
+};
+const CAT_COL = { casa: ["#FCE9E1", "#A8380E"], edilizia: ["#FCE9E1", "#A8380E"], giardino: ["#E4F3E8", "#1C6E37"], informatica: ["#EEE9FB", "#4F35A8"], pulizie: ["#E1F4F4", "#0E6464"], traslochi: ["#E6EEFB", "#2552A8"], lezioni: ["#FFF3D6", "#7A4F00"], auto: ["#E6EEFB", "#2552A8"], altro: ["#F0F0F0", "#474747"] };
+const svgI = (inner, w = 24) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const shortAgo = iso => {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 1) return "adesso"; if (m < 60) return m + " min fa";
+  const h = Math.round(m / 60); if (h < 24) return h + " h fa";
+  const d = Math.round(h / 24); return d === 1 ? "ieri" : d + " g fa";
+};
+const shortDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("it-CH", { day: "numeric", month: "short" }).replace(".", ""); };
+
+// riga compatta: quadrato 56px (foto o icona della categoria), titolo, dettagli, prezzo
+function jobRow(j) {
+  const ph = (j.photos || [])[0];
+  const [bg, fg] = CAT_COL[j.cat] || CAT_COL.altro;
+  const sq = `<span class="sqw">${ph ? `<img class="sq" src="${esc(thumbUrl(ph))}" alt="" loading="lazy">`
+    : `<span class="sq" style="background:${bg};color:${fg}">${svgI(ICO[j.cat] || ICO.altro)}</span>`}${j.demo ? `<span class="sq-demo">Esempio</span>` : ""}</span>`;
+  const tags = [j.kind === "offro" ? `<span class="rtag offre">Offre</span>` : `<span class="rtag cerca">Cerca</span>`];
+  const urg = j.urgent && j.status === "aperto" ? `<span class="rurg">Urgente</span>` : "";
+  const bits = [esc(j.place || zoneName(j.zone))];
+  bits.push(j.due_date && j.kind === "cerco" ? "entro " + esc(shortDay(j.due_date)) : shortAgo(j.created_at));
+  const n = j.offer_count || 0;
+  if (n > 0) bits.push(n + " " + (j.kind === "offro" ? (n === 1 ? "richiesta" : "richieste") : (n === 1 ? "offerta" : "offerte")));
+  return `<article class="job row"><a class="jlink rlink" href="#/a/${esc(j.id)}">${sq}
+    <span class="rb"><span class="rt">${esc(j.title)}</span><span class="rm">${tags.join("")}<span class="rx">${bits.join(" · ")}</span></span></span>
+    <span class="rp">${chf(j.budget)}${j.price_unit === "ora" ? "<small>/h</small>" : ""}${urg}</span></a></article>`;
+}
+const card = j => isMobile() ? jobRow(j) : jobCard(j);
+
+const MKINDS = [["", "Tutti"], ["cerco", "Cercano"], ["offro", "Offrono"]];
+const icoSearch = () => svgI('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 18);
+const icoSliders = () => svgI('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', 18);
+const nFilters = () => (S.f.zone ? 1 : 0) + (S.f.cat ? 1 : 0) + (S.f.sort !== "recenti" ? 1 : 0);
+function mobileBar() {
+  const z = $("#m-zone"), so = $("#m-sort"), c = $("#m-fcount"), fb = $("#f-open");
+  if (z) z.textContent = (S.f.zone ? zoneName(S.f.zone) : "Tutto il Ticino") + (S.f.cat ? " · " + catName(S.f.cat) : "");
+  if (so) so.textContent = label(SORTS, S.f.sort, "Più recenti");
+  const n = nFilters();
+  if (c) { c.textContent = n; c.hidden = !n; }
+  if (fb) fb.setAttribute("aria-label", n ? `Filtri, ${n} attivi` : "Filtri");
+  for (const x of view.querySelectorAll(".m-chips [data-kind]")) x.setAttribute("aria-pressed", x.dataset.kind === S.f.kind);
+}
+
+function showMobileList() {
+  view.innerHTML = `<section class="m-list">
+    <div class="m-sticky"><label class="m-q">${icoSearch()}<input id="q" type="search" placeholder="Cerca: siepe, trasloco, PC…" aria-label="Cerca annunci" value="${esc(S.f.q)}" enterkeyhint="search"></label>
+      <button class="m-fbtn" id="f-open" type="button">${icoSliders()}Filtri<span class="m-fcount" id="m-fcount" hidden>0</span></button></div>
+    <div class="m-chips" role="group" aria-label="Tipo di annuncio">${KINDS.map(([k, n]) => `<button type="button" data-kind="${k}" aria-pressed="${k === S.f.kind}">${n}</button>`).join("")}</div>
+    <div class="m-bar"><h1 id="m-zone"></h1><button type="button" id="m-sort"></button></div>
+    <p class="small mut m-status" id="status">Caricamento annunci…</p>
+    <div class="list m-rows" id="list"></div>
+    <div class="more-wrap"><button class="btn ghost" id="more" hidden>Mostra altri annunci</button></div></section>`;
+  mobileBar();
+  let t;
+  $("#q").addEventListener("input", e => { S.f.q = e.target.value; clearTimeout(t); t = setTimeout(loadList, 300); });
+  $("#q").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
+  view.querySelector(".m-chips").onclick = e => {
+    const b = e.target.closest("[data-kind]"); if (!b) return;
+    S.f.kind = b.dataset.kind; saveFilters(); mobileBar(); loadList();
+  };
+  $("#f-open").onclick = openFilters;
+  $("#m-sort").onclick = openFilters;
+  $("#more").onclick = () => loadList(true);
+  loadList();
+}
+
+// Pannello Filtri (dal basso). Le scelte valgono solo quando tocchi "Mostra annunci".
+function closeFilters() { const d = $("#fsheet"); if (!d) return; d.remove(); document.body.classList.remove("noscroll"); }
+function openFilters() {
+  closeFilters();
+  const draft = { kind: S.f.kind, zone: S.f.zone, cat: S.f.cat, sort: S.f.sort };
+  const chipsOf = (key, list, first) => (first ? [["", first], ...list] : list).map(([k, n]) => `<button type="button" class="fchip" data-k="${key}" data-v="${k}" aria-pressed="${draft[key] === k}">${n}</button>`).join("");
+  const d = document.createElement("div"); d.id = "fsheet"; d.className = "fsheet-bg";
+  d.innerHTML = `<div class="fsheet" role="dialog" aria-modal="true" aria-labelledby="f-title">
+    <div class="f-handle" aria-hidden="true"></div>
+    <div class="f-head"><h2 id="f-title">Filtri</h2><button type="button" class="f-x" data-f="close" aria-label="Chiudi">${svgI('<path d="M6 6l12 12M18 6L6 18"/>', 22)}</button></div>
+    <div class="f-body">
+      <section><h3>Tipo di annuncio</h3><div class="f-seg" role="group" aria-label="Tipo di annuncio">${MKINDS.map(([k, n]) => `<button type="button" data-k="kind" data-v="${k}" aria-pressed="${draft.kind === k}">${n}</button>`).join("")}</div></section>
+      <section><h3>Zona</h3><div class="f-chips">${chipsOf("zone", ZONES, "Tutto il Ticino")}</div></section>
+      <section><h3>Categoria</h3><div class="f-chips">${chipsOf("cat", CATS, "Tutte")}</div></section>
+      <section><h3>Ordina per</h3><div class="f-chips">${chipsOf("sort", SORTS)}</div></section>
+      <button type="button" class="btn ghost f-alert" data-f="alert">${bellPlus()}Avvisami per nuovi annunci con questi filtri</button>
+    </div>
+    <div class="f-foot"><button type="button" class="f-reset" data-f="reset">Azzera</button><button type="button" class="f-go" data-f="go">Mostra annunci</button></div>
+  </div>`;
+  const sync = () => { for (const b of d.querySelectorAll("[data-k]")) b.setAttribute("aria-pressed", draft[b.dataset.k] === b.dataset.v); };
+  const apply = () => { Object.assign(S.f, draft); saveFilters(); mobileBar(); loadList(); };
+  d.addEventListener("click", e => {
+    if (e.target === d) return closeFilters();
+    const b = e.target.closest("[data-k],[data-f]"); if (!b) return;
+    if (b.dataset.k) { draft[b.dataset.k] = b.dataset.v; return sync(); }
+    const f = b.dataset.f;
+    if (f === "close") closeFilters();
+    else if (f === "reset") { Object.assign(draft, { kind: "", zone: "", cat: "", sort: "recenti" }); sync(); }
+    else if (f === "go") { apply(); closeFilters(); window.scrollTo(0, 0); }
+    else if (f === "alert") { apply(); closeFilters(); saveSearch(); }
+  });
+  d.addEventListener("keydown", e => { if (e.key === "Escape") closeFilters(); });
+  document.body.append(d); document.body.classList.add("noscroll");
+  d.querySelector(".f-go").focus({ preventScroll: true });
+}
+
 function showList() {
+  if (isMobile()) return showMobileList();
   view.innerHTML = `<section>
     <div class="intro"><h1>Hai un lavoretto da fare? Chi lo sa fare ti fa un'offerta.</h1>
     <p>Pubblichi cosa ti serve e quanto offri, ricevi proposte, scegli tu. Oppure offri tu un servizio.</p></div>
@@ -258,9 +391,9 @@ async function loadList(more = false) {
   }
   const hasMore = data.length > count, rows = data.slice(0, count);
   $("#status").textContent = "";
-  if (more) list.insertAdjacentHTML("beforeend", rows.map(j => jobCard(j)).join(""));
-  else list.innerHTML = rows.length ? rows.map(j => jobCard(j)).join("")
-    : `<div class="empty">Nessun annuncio con questi filtri.<br>Tocca <b>Avvisami</b> e ti avvisiamo quando ne arriva uno.<br><br><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></div>`;
+  if (more) list.insertAdjacentHTML("beforeend", rows.map(card).join(""));
+  else list.innerHTML = rows.length ? rows.map(card).join("")
+    : `<div class="empty">Nessun annuncio con questi filtri.<br>${isMobile() ? "In <b>Filtri</b> puoi chiedere di essere avvisato" : "Tocca <b>Avvisami</b> e ti avvisiamo"} quando ne arriva uno.<br><br><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></div>`;
   if (btn) btn.hidden = !hasMore;
   list.onclick = e => { if (e.target.closest("a.jlink")) S.listBack = { key: listKey(), n: list.querySelectorAll(".job").length, y: window.scrollY }; };
   if (back) requestAnimationFrame(() => window.scrollTo(0, back.y));
@@ -640,10 +773,11 @@ async function refreshBadge() {
 }
 async function refreshChatBadge() {
   const b = $("#badge-chat"); if (!b) return;
-  if (!S.user) { b.hidden = true; return; }
+  if (!S.user) { b.hidden = true; const dot = $("#bn-dot"); if (dot) dot.hidden = true; return; }
   const { data, error } = await sb.rpc("chat_unread_count");
   const n = error ? 0 : Number(data) || 0;
   b.textContent = n > 99 ? "99+" : String(n); b.hidden = !n;
+  const dot = $("#bn-dot"); if (dot) dot.hidden = !n;
   $("#nav-chat").setAttribute("aria-label", n ? `Messaggi, ${n} conversazioni con messaggi nuovi` : "Messaggi");
 }
 
@@ -963,7 +1097,12 @@ async function showMine() {
     <div class="list" style="padding-top:12px">${body}</div>`;
   view.onclick = async e => {
     const tb = e.target.closest("[data-tab]");
-    if (tb) { S.mineTab = tb.dataset.tab; showMine(); return; }
+    if (tb) {
+      S.mineTab = tb.dataset.tab;
+      const nh = S.mineTab === "preferiti" ? "#/preferiti" : "#/miei";
+      if (location.hash !== nh) { history.replaceState(null, "", nh); setBnav(nh); }
+      showMine(); return;
+    }
     const d = e.target.closest("[data-del-search]");
     if (d) {
       d.disabled = true;
@@ -1027,6 +1166,8 @@ const gear = () => `<svg viewBox="0 0 24 24" aria-hidden="true" width="18" heigh
 
 // Pulsante account in alto: foto o iniziale se sei entrato, "Accedi" se no
 function updateHeader() {
+  const p = $("#bn-prof");
+  if (p) { p.href = S.user ? "#/miei" : "#/accedi"; p.lastChild.textContent = S.user ? "Profilo" : "Accedi"; }
   const a = $("#nav-acct"); if (!a) return;
   if (S.user && S.profile) {
     a.innerHTML = avatar(S.profile, 34) + `<span class="acct-name">${esc(S.profile.name.split(" ")[0])}</span>`;
