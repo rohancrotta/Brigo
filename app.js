@@ -138,7 +138,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 27;
+const APP_V = 28;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -680,13 +680,41 @@ async function openStory(j) {
   });
 }
 
+// Visore foto a tutto schermo: scorri col dito (o frecce/tastiera), tocca la X o lo sfondo per chiudere
+function openViewer(urls, start = 0) {
+  $("#viewer")?.remove();
+  const many = urls.length > 1;
+  const d = document.createElement("div"); d.id = "viewer"; d.className = "lb"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-label", "Foto dell'annuncio");
+  d.innerHTML = `<div class="lb-track">${urls.map((u, i) => `<div class="lb-slide"><img src="${esc(u)}" alt="Foto ${i + 1} di ${urls.length}" ${Math.abs(i - start) > 1 ? 'loading="lazy"' : ""}></div>`).join("")}</div>
+    <button type="button" class="lb-x" aria-label="Chiudi foto">${svgI('<path d="M6 6l12 12M18 6L6 18"/>', 24)}</button>
+    ${many ? `<button type="button" class="lb-nav lb-prev" aria-label="Foto precedente">${svgI('<path d="M15 18l-6-6 6-6"/>', 26)}</button>
+    <button type="button" class="lb-nav lb-next" aria-label="Foto successiva">${svgI('<path d="M9 18l6-6-6-6"/>', 26)}</button>
+    <div class="lb-count" aria-live="polite"></div>` : ""}`;
+  const track = d.querySelector(".lb-track"), count = d.querySelector(".lb-count");
+  const cur = () => Math.round(track.scrollLeft / track.clientWidth);
+  const go = i => track.scrollTo({ left: Math.max(0, Math.min(urls.length - 1, i)) * track.clientWidth, behavior: "smooth" });
+  const upd = () => { if (!count) return; const i = cur(); count.textContent = `${i + 1} / ${urls.length}`; d.querySelector(".lb-prev").hidden = i === 0; d.querySelector(".lb-next").hidden = i === urls.length - 1; };
+  const close = () => { d.remove(); document.body.classList.remove("noscroll"); document.removeEventListener("keydown", key); };
+  const key = e => { if (e.key === "Escape") close(); else if (e.key === "ArrowRight") go(cur() + 1); else if (e.key === "ArrowLeft") go(cur() - 1); };
+  d.addEventListener("click", e => {
+    if (e.target.closest(".lb-x")) return close();
+    if (e.target.closest(".lb-prev")) return go(cur() - 1);
+    if (e.target.closest(".lb-next")) return go(cur() + 1);
+    if (!e.target.closest("img")) close();
+  });
+  track.addEventListener("scroll", upd, { passive: true });
+  document.addEventListener("keydown", key);
+  document.body.append(d); document.body.classList.add("noscroll");
+  track.scrollLeft = start * track.clientWidth; upd();
+  d.querySelector(".lb-x").focus({ preventScroll: true });
+}
+
 function bindDetail(j, offers, acc) {
   view.onclick = async e => {
     const z = e.target.closest("[data-zoom]");
     if (z) {
-      const lb = document.createElement("button"); lb.className = "lb"; lb.setAttribute("aria-label", "Chiudi foto");
-      const im = document.createElement("img"); im.src = z.dataset.zoom; im.alt = ""; lb.append(im);
-      lb.onclick = () => lb.remove(); document.body.append(lb); lb.focus(); return;
+      const urls = [...view.querySelectorAll(".gal [data-zoom]")].map(b => b.dataset.zoom);
+      openViewer(urls.length ? urls : [z.dataset.zoom], Math.max(0, urls.indexOf(z.dataset.zoom))); return;
     }
     const af = e.target.closest("[data-after]"); if (af) { S.after = af.dataset.after; return; }
     const b = e.target.closest("[data-act]"); if (!b) return;
