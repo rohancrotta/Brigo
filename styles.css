@@ -70,6 +70,13 @@ button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
 .d-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;align-items:end;padding-bottom:16px;border-bottom:1.5px solid var(--line)}
 .d-head h2{font-size:clamp(28px,4.4vw,40px);margin-top:8px}
 .d-head .price{font-size:clamp(28px,4vw,38px)}
+.d-head h2,.d-body,.jlink h3,.rt{overflow-wrap:anywhere}
+@media(max-width:600px){
+  .d-head{grid-template-columns:minmax(0,1fr);gap:4px}
+  .d-head h2{font-size:26px;line-height:1.2}
+  .d-price{text-align:start;display:flex;align-items:baseline;gap:8px;flex-direction:row-reverse;justify-content:flex-end;margin-top:6px}
+  .d-head .price{font-size:28px}
+}
 .d-body{white-space:pre-wrap;margin:16px 0}
 .facts{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:15px}
 .facts b{font-weight:600}

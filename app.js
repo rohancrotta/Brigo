@@ -19,6 +19,8 @@ const zoneName = z => label(ZONES, z, "");
 const $ = s => document.querySelector(s);
 const view = $("#view");
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Mette lo spazio dopo virgola/punto e virgola se manca ("a,b" -> "a, b"), ma non nei numeri ("1,5")
+const tidy = v => String(v ?? "").replace(/([,;])(?=[^\s\d,;])/g, "$1 ");
 const chf = n => "CHF " + Number(n || 0).toLocaleString("de-CH");
 const price = j => chf(j.budget) + (j.price_unit === "ora" ? "<small>/ora</small>" : "");
 const ago = iso => {
@@ -179,7 +181,7 @@ function jobCard(j, extra = "") {
   const fav = S.favs.has(j.id);
   return `<article class="job ${ph ? "im" : ""}">
     <a class="jlink" href="#/a/${esc(j.id)}">${ph ? `<img class="th" src="${esc(thumbUrl(ph))}" alt="" loading="lazy">` : ""}
-      <div class="jbody"><h3>${esc(j.title)}</h3>
+      <div class="jbody"><h3>${esc(tidy(j.title))}</h3>
         <div class="meta">${extra}${tags.join("")}<span>${esc(zoneName(j.zone))} · ${esc(j.place)}</span><span>${esc(catName(j.cat))}</span>${j.due_date && j.kind === "cerco" ? `<span>Entro ${esc(dayLabel(j.due_date))}</span>` : ""}<span>${n} ${nl}</span><span>${ago(j.created_at)}</span></div></div>
       <div class="price">${price(j)}</div></a>
     <button class="fav ${fav ? "on" : ""}" data-fav="${esc(j.id)}" aria-pressed="${fav}" aria-label="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}">${heart(fav)}</button>
@@ -250,7 +252,7 @@ function jobRow(j) {
   const n = j.offer_count || 0;
   if (n > 0) bits.push(n + " " + (j.kind === "offro" ? (n === 1 ? "richiesta" : "richieste") : (n === 1 ? "offerta" : "offerte")));
   return `<article class="job row"><a class="jlink rlink" href="#/a/${esc(j.id)}">${sq}
-    <span class="rb"><span class="rt">${esc(j.title)}</span><span class="rm">${tags.join("")}<span class="rx">${bits.join(" · ")}</span></span></span>
+    <span class="rb"><span class="rt">${esc(tidy(j.title))}</span><span class="rm">${tags.join("")}<span class="rx">${bits.join(" · ")}</span></span></span>
     <span class="rp">${chf(j.budget)}${j.price_unit === "ora" ? "<small>/h</small>" : ""}${urg}</span></a></article>`;
 }
 const card = j => jobRow(j);
@@ -464,10 +466,10 @@ async function showDetail(id) {
   if (j.urgent && j.status === "aperto") tags.push(`<span class="tag urgent">Urgente</span>`);
   if (j.demo) tags.unshift(DEMO_TAG);
 
-  const headH = `<div class="d-head"><div><div class="tags">${tags.join("")}</div><h2>${esc(j.title)}</h2></div>
+  const headH = `<div class="d-head"><div><div class="tags">${tags.join("")}</div><h2>${esc(tidy(j.title))}</h2></div>
     <div class="d-price"><div class="small mut">${offro ? "tariffa" : "offre"}</div><div class="price">${price(j)}</div></div></div>`;
   const galH = (j.photos || []).length ? `<div class="gal">${j.photos.map((p, i) => `<button data-zoom="${esc(photoUrl(p))}" aria-label="Ingrandisci foto ${i + 1}"><img src="${esc(photoUrl(p))}" alt="Foto ${i + 1} dell'annuncio" loading="${i ? "lazy" : "eager"}"></button>`).join("")}</div>` : "";
-  const bodyH = `<p class="d-body">${esc(j.description)}</p>
+  const bodyH = `<p class="d-body">${esc(tidy(j.description))}</p>
   <div class="facts">
     <span><b>Dove:</b> ${esc(j.place)}, ${esc(zoneName(j.zone))}</span>
     <span><b>Categoria:</b> ${esc(catName(j.cat))}</span>
