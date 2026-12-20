@@ -159,7 +159,7 @@ const piede = () => `<footer class="foot wrap">
   <p class="small"><b>Lavoretti per zona:</b> ${ZONES.map(([z, n]) => `<a href="/lavoretti/${z}/">${esc(n)}</a>`).join(" · ")}</p>
   <p class="small"><b>Per categoria:</b> ${CATS.map(([c, n]) => `<a href="/servizi/${c}/">${esc(n)}</a>`).join(" · ")}</p>
   <p class="small mut">Brigo.ch è la bacheca dei lavoretti in Ticino: mette in contatto chi cerca e chi offre un lavoro. Il pagamento si concorda direttamente tra le persone: Brigo non incassa e non trattiene nulla.</p>
-  <p class="small foot-links"><a href="/#/regole">Regole</a> · <a href="/#/privacy">Privacy</a> · <a href="mailto:info@brigo.ch">info@brigo.ch</a></p>
+  <p class="small foot-links"><a href="/#/termini">Termini e condizioni</a> · <a href="/#/privacy">Privacy</a> · <a href="mailto:info@brigo.ch">info@brigo.ch</a></p>
 </footer>`;
 
 function scheda(j) {

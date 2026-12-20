@@ -131,7 +131,8 @@ async function route() {
     if ((m = h.match(/^#\/chat\/([0-9a-f-]{36})$/))) return needAuth() && showChat(m[1]);
     if (h === "#/accedi") return showLogin();
     if (h === "#/privacy") return showLegal("privacy");
-    if (h === "#/regole") return showLegal("regole");
+    if (h === "#/termini") return showLegal("regole");
+    if (h === "#/regole") { location.replace("#/termini"); return; } // vecchio indirizzo
     if (h === "#/profilo") return S.user ? showProfileEdit() : (location.hash = "#/accedi");
     if ((m = h.match(/^#\/a\/([0-9a-f-]{36})$/))) return showDetail(m[1]);
     if ((m = h.match(/^#\/u\/([0-9a-f-]{36})$/))) return showUser(m[1]);
@@ -145,7 +146,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 41;
+const APP_V = 42;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -1516,20 +1517,20 @@ function showProfileEdit() {
 }
 
 
-// ---------- Pagine Privacy e Regole ----------
-const GESTORE = "Rohan Crotta, Sementina (Ticino, Svizzera)";
+// ---------- Pagine Privacy e Termini e condizioni ----------
+const GESTORE = "Rohan Crotta, 6500 Bellinzona (Ticino, Svizzera)";
 const CONTATTO = "info@brigo.ch";
 const AGGIORNATO = "17 dicembre 2026";
-// Versione di Regole e Privacy da accettare: se cambi i testi, aggiorna anche questa data
+// Versione di Termini e condizioni e Privacy da accettare: se cambi i testi, aggiorna anche questa data
 // e a tutti verrà chiesto di accettarli di nuovo al prossimo accesso.
 const TERMS_V = "2026-12-17";
 // newTab: nel modulo di registrazione i link si aprono a parte, così i dati inseriti non si perdono
-const termsLabel = (newTab = true) => { const t = newTab ? ` target="_blank" rel="noopener"` : ""; return `Ho letto e accetto le <a href="#/regole"${t}>Regole</a> e la <a href="#/privacy"${t}>Privacy</a> di Brigo.ch`; };
+const termsLabel = (newTab = true) => { const t = newTab ? ` target="_blank" rel="noopener"` : ""; return `Ho letto e accetto i <a href="#/termini"${t}>Termini e condizioni</a> e la <a href="#/privacy"${t}>Privacy</a> di Brigo.ch`; };
 const termsCheck = (newTab = true) => `<label class="check terms"><input type="checkbox" name="terms" required><span>${termsLabel(newTab)}</span></label>`;
-const onLegalPage = () => /^#\/(regole|privacy)$/.test(location.hash);
+const onLegalPage = () => /^#\/(termini|regole|privacy)$/.test(location.hash);
 let termsOk = false, termsBusy = false;
 function hideTerms() { const d = $("#terms-bg"); if (d) { d.remove(); document.body.classList.remove("noscroll"); } }
-// Mentre si leggono Regole o Privacy la finestra non copre la pagina: torna quando si esce da lì
+// Mentre si leggono Termini o Privacy la finestra non copre la pagina: torna quando si esce da lì
 window.addEventListener("hashchange", () => { if (onLegalPage()) hideTerms(); else checkTerms(); });
 async function checkTerms() {
   if (termsOk || termsBusy || !S.user || !S.profile || S.user.is_anonymous || $("#terms-bg") || onLegalPage()) return;
@@ -1542,8 +1543,8 @@ async function checkTerms() {
   if (S.user.user_metadata?.terms_v === TERMS_V) { const r = await sb.rpc("accept_terms", { v: TERMS_V }); if (!r.error) termsOk = true; return; }
   if (onLegalPage() || $("#terms-bg")) return;
   const d = document.createElement("div"); d.id = "terms-bg"; d.className = "sheet-bg";
-  d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="terms-h"><h3 id="terms-h" style="margin-top:0">Regole e Privacy di Brigo.ch</h3>
-    <p>Per continuare a usare il tuo account, leggi e accetta le Regole e l'informativa sulla Privacy. Ci vuole un minuto.</p>
+  d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="terms-h"><h3 id="terms-h" style="margin-top:0">Termini e condizioni e Privacy</h3>
+    <p>Per continuare a usare il tuo account, leggi e accetta i Termini e condizioni e l'informativa sulla Privacy di Brigo.ch. Ci vuole un minuto.</p>
     <form class="f" id="f-terms">${termsCheck(false)}<p class="err" id="terms-err" hidden></p>
     <div class="row-btns"><button class="btn p" type="submit">Accetto</button><button class="btn ghost" type="button" id="terms-out">Esci dall'account</button></div></form></div>`;
   document.body.append(d); document.body.classList.add("noscroll");
@@ -1597,8 +1598,8 @@ function showLegal(kind) {
       <p>I tuoi dati restano finché hai l'account. Puoi cancellare in ogni momento i singoli annunci, oppure tutto l'account da <a href="#/impostazioni">Impostazioni</a>: profilo, annunci con le foto, offerte, messaggi, preferiti e ricerche vengono eliminati. Le recensioni che hai lasciato o ricevuto vengono cancellate insieme all'account.</p>
       <h3>I tuoi diritti</h3>
       <p>Secondo la legge svizzera sulla protezione dei dati puoi chiedere quali dati abbiamo su di te, farli correggere o cancellare. Scrivi a ${mail}: ti rispondiamo entro 30 giorni.</p>`,
-    regole: `<h2>Regole di Brigo.ch</h2>
-      <p class="mut">Usando Brigo.ch accetti queste regole. Ultimo aggiornamento: ${AGGIORNATO}.</p>
+    regole: `<h2>Termini e condizioni di Brigo.ch</h2>
+      <p class="mut">Usando Brigo.ch accetti questi termini e condizioni. Ultimo aggiornamento: ${AGGIORNATO}.</p>
       <h3>Cos'è Brigo.ch</h3>
       <p>Brigo.ch è una bacheca che mette in contatto chi cerca aiuto per un lavoretto e chi lo offre, in Ticino. Brigo.ch non è parte degli accordi tra gli utenti, non svolge i lavori e non garantisce chi li svolge.</p>
       <h3>Pagamenti</h3>
@@ -1619,16 +1620,16 @@ function showLegal(kind) {
         <li>Dati personali di altri (indirizzi, numeri, documenti) negli annunci.</li>
       </ul>
       <h3>Segnalazioni e controlli</h3>
-      <p>Se qualcosa non va, usa "Segnala" sull'annuncio o sul profilo. Brigo.ch può togliere annunci, recensioni o account che non rispettano queste regole, anche senza preavviso.</p>
+      <p>Se qualcosa non va, usa "Segnala" sull'annuncio o sul profilo. Brigo.ch può togliere annunci, recensioni o account che non rispettano questi termini, anche senza preavviso.</p>
       <h3>Assicurazioni, tasse e sicurezza</h3>
       <p>Chi offre un lavoro si occupa da sé di eventuali assicurazioni, permessi e imposte. Per lavori rischiosi (altezze, impianti elettrici, gas…) rivolgetevi a professionisti.</p>
       <h3>Responsabilità</h3>
       <p>Brigo.ch fa il possibile perché il sito funzioni, ma non può garantire che sia sempre disponibile e senza errori. Brigo.ch non risponde di danni nati dagli accordi o dai lavori tra utenti, nei limiti consentiti dalla legge.</p>
       <h3>Modifiche e contatti</h3>
-      <p>Queste regole possono cambiare: la versione valida è sempre questa pagina. Vale il diritto svizzero. Per domande: ${mail}.</p>`,
+      <p>Questi termini possono cambiare: la versione valida è sempre questa pagina. Vale il diritto svizzero. Per domande: ${mail}.</p>`,
   };
   view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="narrow legal">${P[kind]}
-    <p class="small mut" style="margin-top:28px">${kind === "privacy" ? `Vedi anche le <a href="#/regole">Regole</a>.` : `Vedi anche la <a href="#/privacy">Privacy</a>.`}</p></div>`;
+    <p class="small mut" style="margin-top:28px">${kind === "privacy" ? `Vedi anche i <a href="#/termini">Termini e condizioni</a>.` : `Vedi anche la <a href="#/privacy">Privacy</a>.`}</p></div>`;
 }
 
 // ---------- Accesso ----------
