@@ -145,7 +145,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 39;
+const APP_V = 40;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -1472,6 +1472,7 @@ function showProfileEdit() {
       <label>Nome<input name="name" required maxlength="40" value="${esc(p?.name || suggestedName())}" placeholder="Es. Marco R."></label>
       ${p ? `<label>Zona<select name="zone">${opts(ZONES, p.zone || "", "Non indicata")}</select></label>
       <label>Chi sei e cosa sai fare<textarea name="bio" maxlength="400" placeholder="Es. Giardiniere da 10 anni, lavoro anche il sabato.">${esc(p.bio || "")}</textarea></label>` : ""}
+      ${p ? "" : termsCheck()}
       <p class="err" id="prof-err" hidden></p>
       <div class="row-btns"><button class="btn p" type="submit">Salva</button>${p ? `<a class="btn ghost" href="#/miei">Annulla</a>` : ""}</div></form></div>`;
   const ai = $("#av-in");
@@ -1491,6 +1492,7 @@ function showProfileEdit() {
       if (!p) {
         const { error } = await sb.from("profiles").insert({ id: S.user.id, name });
         if (error) throw error;
+        await sb.rpc("accept_terms", { v: TERMS_V });
       } else {
         const patch = { name, zone: f.get("zone") || null, bio: String(f.get("bio") || "").trim() || null };
         const old = p.avatar;
@@ -1518,6 +1520,32 @@ function showProfileEdit() {
 const GESTORE = "Rohan Crotta, Sementina (Ticino, Svizzera)";
 const CONTATTO = "info@brigo.ch";
 const AGGIORNATO = "17 dicembre 2026";
+// Versione di Regole e Privacy da accettare: se cambi i testi, aggiorna anche questa data
+// e a tutti verrà chiesto di accettarli di nuovo al prossimo accesso.
+const TERMS_V = "2026-12-17";
+const termsLabel = () => `Ho letto e accetto le <a href="#/regole" target="_blank" rel="noopener">Regole</a> e la <a href="#/privacy" target="_blank" rel="noopener">Privacy</a> di Brigo.ch`;
+const termsCheck = () => `<label class="check terms"><input type="checkbox" name="terms" required><span>${termsLabel()}</span></label>`;
+async function checkTerms() {
+  if (!S.user || !S.profile || S.user.is_anonymous || $("#terms-bg")) return;
+  const { data, error } = await sb.from("terms_acceptances").select("version").eq("version", TERMS_V).maybeSingle();
+  if (error || data) return;
+  // chi ha appena creato l'account con email ha già spuntato la casella
+  if (S.user.user_metadata?.terms_v === TERMS_V) { await sb.rpc("accept_terms", { v: TERMS_V }); return; }
+  const d = document.createElement("div"); d.id = "terms-bg"; d.className = "sheet-bg";
+  d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="terms-h"><h3 id="terms-h" style="margin-top:0">Regole e Privacy di Brigo.ch</h3>
+    <p>Per continuare a usare il tuo account, leggi e accetta le Regole e l'informativa sulla Privacy. Ci vuole un minuto.</p>
+    <form class="f" id="f-terms">${termsCheck()}<p class="err" id="terms-err" hidden></p>
+    <div class="row-btns"><button class="btn p" type="submit">Accetto</button><button class="btn ghost" type="button" id="terms-out">Esci dall'account</button></div></form></div>`;
+  document.body.append(d); document.body.classList.add("noscroll");
+  $("#terms-out").onclick = () => { d.remove(); document.body.classList.remove("noscroll"); logout(); };
+  $("#f-terms").onsubmit = async e => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+    const { error } = await sb.rpc("accept_terms", { v: TERMS_V });
+    if (error) { btn.disabled = false; const m = $("#terms-err"); m.hidden = false; m.textContent = "Non è stato possibile salvare. Riprova."; return; }
+    d.remove(); document.body.classList.remove("noscroll"); toast("Grazie!");
+  };
+}
 function showLegal(kind) {
   const mail = `<a href="mailto:${CONTATTO}">${CONTATTO}</a>`;
   const P = {
@@ -1617,7 +1645,7 @@ function showLogin(mode) {
       ${signup ? `<label>Il tuo nome<input name="name" required maxlength="40" autocomplete="name" placeholder="Es. Marco R."><span class="small mut" style="font-weight:400">Lo vedono gli altri negli annunci.</span></label>` : ""}
       <label>Email<input name="email" type="email" required autocomplete="email" autocapitalize="off" placeholder="nome@esempio.ch"></label>
       <label>Password<input name="password" type="password" required minlength="6" autocomplete="${signup ? "new-password" : "current-password"}" placeholder="Almeno 6 caratteri"></label>
-      ${signup ? `<label>Ripeti la password<input name="password2" type="password" required minlength="6" autocomplete="new-password"></label>` : ""}
+      ${signup ? `<label>Ripeti la password<input name="password2" type="password" required minlength="6" autocomplete="new-password"></label>${termsCheck()}` : ""}
       <p class="err" id="login-err" hidden></p>
       <div><button class="btn p" type="submit">${signup ? "Crea account" : "Accedi"}</button></div>
       ${signup ? "" : `<p style="margin:0"><a href="#/password">Password dimenticata?</a></p>`}
@@ -1635,7 +1663,7 @@ function showLogin(mode) {
     if (signup) {
       S.pendingName = String(f.get("name")).trim();
       let data;
-      ({ data, error } = await sb.auth.signUp({ email, password, options: { data: { name: S.pendingName } } }));
+      ({ data, error } = await sb.auth.signUp({ email, password, options: { data: { name: S.pendingName, terms_v: TERMS_V } } }));
       if (!error && !data?.session) { showCode({ email, type: "signup" }); return; }
     } else {
       ({ error } = await sb.auth.signInWithPassword({ email, password }));
@@ -1845,6 +1873,7 @@ sb.auth.onAuthStateChange((event, session) => {
     updateHeader();
     if (S.recovering) return;
     watchNotifs();
+    checkTerms();
     if (S.user && !S.profile) { if (location.hash !== "#/profilo") { location.hash = "#/profilo"; return; } return route(); }
     if (S.user && S.after) { const n = S.after; S.after = null; if (location.hash !== n) { location.hash = n; return; } }
     route();
