@@ -145,7 +145,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 40;
+const APP_V = 41;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -1523,18 +1523,28 @@ const AGGIORNATO = "17 dicembre 2026";
 // Versione di Regole e Privacy da accettare: se cambi i testi, aggiorna anche questa data
 // e a tutti verrà chiesto di accettarli di nuovo al prossimo accesso.
 const TERMS_V = "2026-12-17";
-const termsLabel = () => `Ho letto e accetto le <a href="#/regole" target="_blank" rel="noopener">Regole</a> e la <a href="#/privacy" target="_blank" rel="noopener">Privacy</a> di Brigo.ch`;
-const termsCheck = () => `<label class="check terms"><input type="checkbox" name="terms" required><span>${termsLabel()}</span></label>`;
+// newTab: nel modulo di registrazione i link si aprono a parte, così i dati inseriti non si perdono
+const termsLabel = (newTab = true) => { const t = newTab ? ` target="_blank" rel="noopener"` : ""; return `Ho letto e accetto le <a href="#/regole"${t}>Regole</a> e la <a href="#/privacy"${t}>Privacy</a> di Brigo.ch`; };
+const termsCheck = (newTab = true) => `<label class="check terms"><input type="checkbox" name="terms" required><span>${termsLabel(newTab)}</span></label>`;
+const onLegalPage = () => /^#\/(regole|privacy)$/.test(location.hash);
+let termsOk = false, termsBusy = false;
+function hideTerms() { const d = $("#terms-bg"); if (d) { d.remove(); document.body.classList.remove("noscroll"); } }
+// Mentre si leggono Regole o Privacy la finestra non copre la pagina: torna quando si esce da lì
+window.addEventListener("hashchange", () => { if (onLegalPage()) hideTerms(); else checkTerms(); });
 async function checkTerms() {
-  if (!S.user || !S.profile || S.user.is_anonymous || $("#terms-bg")) return;
+  if (termsOk || termsBusy || !S.user || !S.profile || S.user.is_anonymous || $("#terms-bg") || onLegalPage()) return;
+  termsBusy = true;
   const { data, error } = await sb.from("terms_acceptances").select("version").eq("version", TERMS_V).maybeSingle();
-  if (error || data) return;
+  termsBusy = false;
+  if (error) return;
+  if (data) { termsOk = true; return; }
   // chi ha appena creato l'account con email ha già spuntato la casella
-  if (S.user.user_metadata?.terms_v === TERMS_V) { await sb.rpc("accept_terms", { v: TERMS_V }); return; }
+  if (S.user.user_metadata?.terms_v === TERMS_V) { const r = await sb.rpc("accept_terms", { v: TERMS_V }); if (!r.error) termsOk = true; return; }
+  if (onLegalPage() || $("#terms-bg")) return;
   const d = document.createElement("div"); d.id = "terms-bg"; d.className = "sheet-bg";
   d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="terms-h"><h3 id="terms-h" style="margin-top:0">Regole e Privacy di Brigo.ch</h3>
     <p>Per continuare a usare il tuo account, leggi e accetta le Regole e l'informativa sulla Privacy. Ci vuole un minuto.</p>
-    <form class="f" id="f-terms">${termsCheck()}<p class="err" id="terms-err" hidden></p>
+    <form class="f" id="f-terms">${termsCheck(false)}<p class="err" id="terms-err" hidden></p>
     <div class="row-btns"><button class="btn p" type="submit">Accetto</button><button class="btn ghost" type="button" id="terms-out">Esci dall'account</button></div></form></div>`;
   document.body.append(d); document.body.classList.add("noscroll");
   $("#terms-out").onclick = () => { d.remove(); document.body.classList.remove("noscroll"); logout(); };
@@ -1543,7 +1553,7 @@ async function checkTerms() {
     const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
     const { error } = await sb.rpc("accept_terms", { v: TERMS_V });
     if (error) { btn.disabled = false; const m = $("#terms-err"); m.hidden = false; m.textContent = "Non è stato possibile salvare. Riprova."; return; }
-    d.remove(); document.body.classList.remove("noscroll"); toast("Grazie!");
+    termsOk = true; hideTerms(); toast("Grazie!");
   };
 }
 function showLegal(kind) {
@@ -1858,6 +1868,7 @@ sb.auth.onAuthStateChange((event, session) => {
     const was = S.user?.id;
     S.user = session?.user ?? null;
     if (S.ready && S.user?.id === was) return;
+    termsOk = false; hideTerms();
     S.profile = await loadProfile();
     // nome automatico solo per chi si è registrato con email (chi entra con Google sceglie il nome nella pagina "Come ti chiami?")
     const startName = S.pendingName || (S.user?.app_metadata?.provider === "email" ? S.user?.user_metadata?.name : null);
