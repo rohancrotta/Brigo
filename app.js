@@ -10,7 +10,7 @@ const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const SORTS = [["recenti","Più recenti"],["urgenti","Urgenti prima"],["prezzo_alto","Prezzo più alto"],["prezzo_basso","Prezzo più basso"]];
 const KINDS = [["","Tutti"],["cerco","Cercano aiuto"],["offro","Offrono servizi"]];
 const REASONS = [["truffa","Truffa o tentativo di truffa"],["offensivo","Contenuto offensivo"],["spam","Spam o pubblicità"],["altro","Altro"]];
-const NICON = { lavoro: "Lavoro", offerta: "Nuova offerta", accettata: "Offerta accettata", messaggio: "Nuovo messaggio", recensione: "Nuova recensione", controfferta: "Controproposta", ricerca: "Nuovo annuncio per te", richiesta: "Nuova richiesta" };
+const NICON = { verifica: "Verifica identità", lavoro: "Lavoro", offerta: "Nuova offerta", accettata: "Offerta accettata", messaggio: "Nuovo messaggio", recensione: "Nuova recensione", controfferta: "Controproposta", ricerca: "Nuovo annuncio per te", richiesta: "Nuova richiesta" };
 const JOB_COLS = "id,owner,kind,title,cat,zone,place,budget,price_unit,status,photos,offer_count,urgent,due_date,expires_at,created_at,accepted_offer,demo";
 
 const label = (list, k, d = "") => (list.find(x => x[0] === k) || [0, d])[1];
@@ -45,6 +45,8 @@ const withThumbs = paths => paths.flatMap(p => /_m\.jpg$/.test(p) ? [p, thumbPat
 const thumbUrl = path => photoUrl(thumbPath(path));
 const photoUrl = path => /^demo\/[\w-]+\.jpg$/.test(path) ? path : sb.storage.from("foto").getPublicUrl(path).data.publicUrl;
 const DEMO_TAG = `<span class="tag demo">Esempio</span>`;
+// segno ✓ "Identità verificata" accanto al nome
+const vMark = p => p?.id_verified_at ? `<span class="vmark" title="Identità verificata" aria-label="Identità verificata"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>` : "";
 const stars = r => r ? `<span class="stars" aria-label="${r.avg_stars} stelle su 5">${"★".repeat(Math.round(r.avg_stars))}${"☆".repeat(5 - Math.round(r.avg_stars))}</span> <span class="small mut">(${r.n})</span>` : "";
 const opts = (list, sel, first) => (first ? `<option value="">${first}</option>` : "") + list.map(([k, n]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${n}</option>`).join("");
 const avatar = (p, size = 40) => p?.avatar
@@ -67,7 +69,7 @@ const saveFilters = () => { try { localStorage.setItem("fixo-filtri", JSON.strin
 
 async function loadProfile() {
   if (!S.user) return null;
-  const { data } = await sb.from("profiles").select("id,name,bio,avatar,zone,email_notify").eq("id", S.user.id).maybeSingle();
+  const { data } = await sb.from("profiles").select("id,name,bio,avatar,zone,email_notify,id_verified_at").eq("id", S.user.id).maybeSingle();
   return data;
 }
 async function loadFavs() {
@@ -134,6 +136,8 @@ async function route() {
     if (h === "#/termini") return showLegal("regole");
     if (h === "#/regole") { location.replace("#/termini"); return; } // vecchio indirizzo
     if (h === "#/profilo") return S.user ? showProfileEdit() : (location.hash = "#/accedi");
+    if (h === "#/verifica") return needAuth() && showVerify();
+    if (h === "#/admin") return needAuth() && showAdmin();
     if ((m = h.match(/^#\/a\/([0-9a-f-]{36})$/))) return showDetail(m[1]);
     if ((m = h.match(/^#\/u\/([0-9a-f-]{36})$/))) return showUser(m[1]);
     location.hash = "#/";
@@ -146,7 +150,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 42;
+const APP_V = 43;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -163,7 +167,7 @@ function setBnav(h) {
   const on = h === "#/" || h === "#" || h.startsWith("#/a/") ? "annunci"
     : h === "#/preferiti" ? "preferiti"
     : h === "#/messaggi" || h.startsWith("#/chat/") ? "messaggi"
-    : /^#\/(miei|impostazioni|profilo|accedi|codice|password)/.test(h) ? "profilo"
+    : /^#\/(miei|impostazioni|profilo|accedi|codice|password|verifica|admin)/.test(h) ? "profilo"
     : h.startsWith("#/nuovo") ? "pubblica" : "";
   for (const a of document.querySelectorAll(".bnav [data-bn]")) {
     if (a.dataset.bn === on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
@@ -447,14 +451,14 @@ const searchLabel = s => [s.kind ? label(KINDS, s.kind) : "", s.cat ? catName(s.
 // ---------- Dettaglio annuncio ----------
 async function showDetail(id) {
   view.innerHTML = `<a class="back" href="#/">← Annunci</a><p class="mut">Caricamento…</p>`;
-  const { data: j, error } = await sb.from("jobs").select("*, profiles!jobs_owner_fkey(id,name,avatar)").eq("id", id).maybeSingle();
+  const { data: j, error } = await sb.from("jobs").select("*, profiles!jobs_owner_fkey(id,name,avatar,id_verified_at)").eq("id", id).maybeSingle();
   if (error) throw error;
   if (!j) { view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Questo annuncio non c'è più.</div>`; return; }
 
   const me = S.user?.id, mine = me && j.owner === me, offro = j.kind === "offro", exp = expired(j);
   let offers = [];
   if (me) {
-    const r = await sb.from("offers").select("*, profiles!offers_by_user_fkey(id,name,avatar)").eq("job_id", id).order("price");
+    const r = await sb.from("offers").select("*, profiles!offers_by_user_fkey(id,name,avatar,id_verified_at)").eq("job_id", id).order("price");
     if (r.error) throw r.error;
     offers = r.data;
   }
@@ -488,7 +492,7 @@ async function showDetail(id) {
   const revH = offro ? `<h3 class="sec">Recensioni${revs.length ? ` <span class="rev-sum">${stars({ avg_stars: revAvg, n: revs.length })} <b>${revAvg.toFixed(1)}</b></span>` : ""}</h3>`
     + (revs.length ? `<div class="reviews">${revs.map(r => `<div class="review"><div><span class="stars">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span> <span class="small mut">${esc(r.profiles?.name || "Utente")} · ${ago(r.created_at)}</span></div>${r.body ? `<p>${esc(r.body)}</p>` : ""}</div>`).join("")}</div>`
       : `<p class="mut">Ancora nessuna recensione per questo servizio. Le lasciano i clienti dopo un lavoro confermato e completato.</p>`) : "";
-  const personH = `<a class="person" href="#/u/${esc(j.owner)}">${avatar(owner, 44)}<span><b>${esc(owner.name)}</b> ${stars(R[j.owner])}<br><span class="small mut">Pubblicato ${ago(j.created_at)}${j.updated_at ? " · modificato " + ago(j.updated_at) : ""}</span></span></a>`;
+  const personH = `<a class="person" href="#/u/${esc(j.owner)}">${avatar(owner, 44)}<span><b>${esc(owner.name)}</b>${vMark(owner)} ${stars(R[j.owner])}<br><span class="small mut">Pubblicato ${ago(j.created_at)}${j.updated_at ? " · modificato " + ago(j.updated_at) : ""}</span></span></a>`;
   const actionsH = `<div class="d-actions"><button class="btn ghost fav-btn ${fav ? "on" : ""}" data-fav="${esc(j.id)}" data-text="1" aria-pressed="${fav}" aria-label="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}">${heart(fav)}<span>${fav ? "Salvato" : "Salva"}</span></button>
     <button class="btn ghost" data-act="share">Condividi</button></div>`;
   let h = "";
@@ -580,7 +584,7 @@ function offerRow(o, j, R) {
   const offro = j.kind === "offro", open = j.status === "aperto" && !expired(j), asked = o.price == null;
   const priceH = offro ? (o.stage !== "contatto" && !asked ? chf(o.price) + (j.price_unit === "ora" ? "<small>/ora</small>" : "") : "")
     : asked ? `<span class="small mut" style="font-weight:600">Domanda</span>` : chf(o.price);
-  return `<div class="offer"><a class="person sm" href="#/u/${esc(o.by_user)}">${avatar(o.profiles, 36)}<span><b>${esc(o.profiles?.name)}</b> ${stars(R[o.by_user])}<br><span class="small mut">${ago(o.created_at)}</span></span></a>
+  return `<div class="offer"><a class="person sm" href="#/u/${esc(o.by_user)}">${avatar(o.profiles, 36)}<span><b>${esc(o.profiles?.name)}</b>${vMark(o.profiles)} ${stars(R[o.by_user])}<br><span class="small mut">${ago(o.created_at)}</span></span></a>
     <div class="price">${priceH}</div>
     ${o.message ? `<div class="omsg">${esc(o.message)}</div>` : ""}
     ${offro ? `<div class="omsg small">${stageTag(o.stage)}${o.stage === "proposto" ? ` <span class="mut">${o.proposed_by === S.user?.id ? "in attesa del cliente" : "aspetta la tua conferma"}</span>` : ""}${o.work_date && o.stage !== "contatto" ? ` <span class="mut">· ${esc(dayLabel(o.work_date))}</span>` : ""}</div>` : ""}
@@ -914,7 +918,7 @@ async function showNotifs() {
   const unread = data.filter(n => !n.read).length;
   view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Notifiche</h2>
     ${unread ? `<p style="margin:0 0 12px"><button class="btn" id="read-all">Segna tutte come lette</button></p>` : ""}
-    <div class="notifs">${data.length ? data.map(n => `<a class="notif ${n.read ? "" : "new"}" href="${n.job_id ? "#/a/" + esc(n.job_id) : "#/notifiche"}">
+    <div class="notifs">${data.length ? data.map(n => `<a class="notif ${n.read ? "" : "new"}" href="${n.job_id ? "#/a/" + esc(n.job_id) : n.kind === "verifica" ? "#/verifica" : "#/notifiche"}">
       <span class="dot" aria-hidden="true"></span>
       <div><div class="small mut">${esc(NICON[n.kind] || "Avviso")}${n.read ? "" : " · nuova"}</div><div class="nb">${esc(n.body)}</div><div class="when">${ago(n.created_at)}</div></div></a>`).join("")
       : `<div class="empty">Ancora nessuna notifica. Qui vedrai offerte, recensioni e i nuovi annunci delle ricerche che salvi. I messaggi li trovi in <a href="#/messaggi">Messaggi</a>.</div>`}</div>`;
@@ -1279,7 +1283,8 @@ async function showMine() {
   : `<a class="back" href="#/">← Annunci</a>
     <h2 class="page-title">Il mio account</h2>
     <div class="me-head">${avatar(p, 64)}<div class="me-info"><b style="font-size:20px">${esc(p.name)}</b><br><span class="small mut">${S.user.email ? esc(S.user.email) : "Account senza email"}${p.zone ? " · " + esc(zoneName(p.zone)) : ""}</span><br><a class="small" href="#/u/${esc(S.user.id)}">Come ti vedono gli altri</a></div></div>
-    <div class="row-btns" style="margin-bottom:14px"><a class="btn" href="#/profilo">Modifica profilo</a><a class="btn ghost" href="#/impostazioni">${gear()}Impostazioni</a></div>
+    <div class="row-btns" style="margin-bottom:14px"><a class="btn" href="#/profilo">Modifica profilo</a><a class="btn ghost" href="#/impostazioni">${gear()}Impostazioni</a>${S.isAdmin ? `<a class="btn p" href="#/admin">Admin</a>` : ""}</div>
+    ${p.id_verified_at ? `<p class="tip-line ok-line">${vMark(p)} La tua identità è verificata.</p>` : `<p class="tip-line">Fai verificare la tua identità: accanto al tuo nome compare il segno ✓ e chi ti contatta si fida di più. <a href="#/verifica">Verifica ora</a></p>`}
     ${p.avatar ? "" : `<p class="tip-line">Aggiungi una foto e una breve descrizione: chi ti contatta si fida di più. <a href="#/profilo">Completa il profilo</a></p>`}
     ${upgradeBox()}
     <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === t}">${n}</button>`).join("")}</div>
@@ -1425,7 +1430,7 @@ function updateHeader() {
 async function showUser(id) {
   view.innerHTML = `<a class="back" href="#/">← Annunci</a><p class="mut">Caricamento…</p>`;
   const [pr, st, jr, rv] = await Promise.all([
-    sb.from("profiles").select("id,name,bio,avatar,zone,created_at,demo").eq("id", id).maybeSingle(),
+    sb.from("profiles").select("id,name,bio,avatar,zone,created_at,demo,id_verified_at").eq("id", id).maybeSingle(),
     sb.rpc("profile_stats", { u: id }),
     sb.from("jobs").select(JOB_COLS).eq("owner", id).eq("status", "aperto").gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }),
     sb.from("reviews").select("stars,body,created_at,job_id,job_title,profiles!reviews_from_user_fkey(id,name,avatar)").eq("to_user", id).order("created_at", { ascending: false })
@@ -1437,7 +1442,7 @@ async function showUser(id) {
   const avg = revs.length ? revs.reduce((s, r) => s + r.stars, 0) / revs.length : 0;
   const isMe = S.user?.id === id;
   view.innerHTML = `<a class="back" href="#/">← Annunci</a>
-    <div class="profile-head">${avatar(p, 88)}<div><h2 class="page-title" style="margin:0">${esc(p.name)}</h2>${p.demo ? `<p style="margin:6px 0 0">${DEMO_TAG} <span class="small mut">Profilo di prova</span></p>` : ""}
+    <div class="profile-head">${avatar(p, 88)}<div><h2 class="page-title" style="margin:0">${esc(p.name)}${vMark(p)}</h2>${p.id_verified_at ? `<p class="small ok-txt" style="margin:4px 0 0;font-weight:600">Identità verificata da Brigo.ch</p>` : ""}${p.demo ? `<p style="margin:6px 0 0">${DEMO_TAG} <span class="small mut">Profilo di prova</span></p>` : ""}
       <p class="mut" style="margin:4px 0 0">${p.zone ? esc(zoneName(p.zone)) + " · " : ""}Su Brigo da ${esc(new Date(p.created_at).toLocaleDateString("it-CH", { month: "long", year: "numeric" }))}</p>
       ${revs.length ? `<p style="margin:6px 0 0">${stars({ avg_stars: avg, n: revs.length })} <b>${avg.toFixed(1)}</b></p>` : ""}</div></div>
     ${p.bio ? `<p class="d-body">${esc(p.bio)}</p>` : isMe ? `<p class="mut">Aggiungi una descrizione: chi sei, cosa sai fare, da quanti anni.</p>` : ""}
@@ -1451,6 +1456,128 @@ async function showUser(id) {
     const form = e.target, btn = form.querySelector("button[type=submit]");
     btn.disabled = true;
     try { await sendReport(form, new FormData(form)); } catch (err) { btn.disabled = false; fail(err); }
+  };
+}
+
+// ---------- Verifica dell'identità ----------
+const fmtDay = iso => new Date(iso).toLocaleDateString("it-CH", { day: "numeric", month: "long", year: "numeric" });
+async function showVerify() {
+  const back = `<a class="back" href="#/miei">← Il mio account</a>`;
+  view.innerHTML = back + `<p class="mut">Caricamento…</p>`;
+  const { data: last } = await sb.from("id_verifications").select("id,status,reason,created_at,decided_at").eq("user_id", S.user.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (location.hash !== "#/verifica") return;
+  const head = `<div class="narrow">${back}<h2>Verifica la tua identità</h2>`;
+  if (S.profile?.id_verified_at) {
+    view.innerHTML = head + `<div class="box ok-box"><h3>${vMark(S.profile)} Identità verificata</h3><p style="margin:0">Dal ${esc(fmtDay(S.profile.id_verified_at))} accanto al tuo nome c'è il segno ✓. Le foto del documento sono già state cancellate.</p></div></div>`;
+    return;
+  }
+  if (last?.status === "in_attesa") {
+    view.innerHTML = head + `<div class="box"><h3>Richiesta inviata</h3><p style="margin:0">L'hai inviata il ${esc(fmtDay(last.created_at))}. Di solito la controlliamo entro un giorno: riceverai una notifica. Le foto vengono cancellate subito dopo il controllo.</p></div></div>`;
+    return;
+  }
+  const prev = last?.status === "rifiutata" ? `<div class="box warn-box"><p style="margin:0"><b>L'ultima verifica non è riuscita</b>${last.reason ? `: ${esc(last.reason)}` : ""}. Puoi riprovare qui sotto.</p></div>`
+    : last?.status === "scaduta" ? `<div class="box warn-box"><p style="margin:0">L'ultima richiesta non è stata controllata in tempo e le foto sono state cancellate. Ci scusiamo: puoi inviarla di nuovo.</p></div>` : "";
+  view.innerHTML = head + prev + `
+    <p>Con la verifica, accanto al tuo nome compare il segno ${vMark({ id_verified_at: 1 })} <b>Identità verificata</b>: chi ti contatta sa che sei una persona reale.</p>
+    <ul class="small" style="padding-left:18px;margin:0 0 16px;line-height:1.6">
+      <li>Carica una foto del <b>fronte</b> e una del <b>retro</b> del tuo documento d'identità (carta d'identità, passaporto o permesso di soggiorno).</li>
+      <li>Il nome sul documento deve corrispondere a quello del tuo profilo.</li>
+      <li>Foto nitide, con tutto il documento visibile e senza riflessi.</li>
+      <li>Le foto le vede solo il gestore di Brigo.ch e vengono <b>cancellate subito dopo il controllo</b> (al più tardi dopo 7 giorni).</li>
+    </ul>
+    <form class="f" id="f-verify">
+      <label>Fronte del documento<input type="file" name="front" accept="image/*" required></label>
+      <label>Retro del documento<input type="file" name="back" accept="image/*" required></label>
+      <label class="check terms"><input type="checkbox" required><span>Accetto che Brigo.ch controlli queste foto per verificare la mia identità e le cancelli dopo il controllo, come spiegato nella <a href="#/privacy" target="_blank" rel="noopener">Privacy</a>.</span></label>
+      <p class="err" id="v-err" hidden></p>
+      <div><button class="btn p" type="submit">Invia per la verifica</button></div>
+    </form></div>`;
+  $("#f-verify").addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = new FormData(e.target), btn = e.target.querySelector("button[type=submit]"), err = $("#v-err");
+    btn.disabled = true; btn.textContent = "Invio in corso…"; err.hidden = true;
+    const paths = [];
+    try {
+      for (const k of ["front", "back"]) {
+        const img = await shrink(f.get(k), 2000);
+        const path = `${S.user.id}/${crypto.randomUUID()}-${k === "front" ? "fronte" : "retro"}.jpg`;
+        const { error } = await sb.storage.from("verifiche").upload(path, img, { contentType: "image/jpeg" });
+        if (error) throw error;
+        paths.push(path);
+      }
+      const { error } = await sb.from("id_verifications").insert({ front: paths[0], back: paths[1] });
+      if (error) throw error;
+      toast("Richiesta inviata"); showVerify();
+    } catch (x) {
+      console.error(x);
+      if (paths.length) sb.storage.from("verifiche").remove(paths);
+      btn.disabled = false; btn.textContent = "Invia per la verifica";
+      err.hidden = false; err.textContent = "Invio non riuscito. Controlla che i file siano foto (JPG o PNG) e riprova.";
+    }
+  });
+}
+
+// ---------- Admin (solo per il gestore) ----------
+const REJECT = ["Foto non leggibili o sfocate", "Il nome non corrisponde al profilo", "Documento scaduto", "Manca il fronte o il retro", "Non è un documento d'identità"];
+async function showAdmin() {
+  const back = `<a class="back" href="#/miei">← Il mio account</a>`;
+  if (!S.isAdmin) { view.innerHTML = back + `<div class="empty">Questa pagina è solo per il gestore di Brigo.ch.</div>`; return; }
+  view.innerHTML = back + `<h2 class="page-title">Admin</h2><p class="mut">Caricamento…</p>`;
+  const [pend, done, ver] = await Promise.all([
+    sb.from("id_verifications").select("id,user_id,front,back,created_at,profiles!id_verifications_user_id_fkey(id,name,avatar,created_at)").eq("status", "in_attesa").order("created_at"),
+    sb.from("id_verifications").select("id,status,reason,decided_at,profiles!id_verifications_user_id_fkey(id,name)").neq("status", "in_attesa").order("decided_at", { ascending: false }).limit(15),
+    sb.from("profiles").select("id,name,avatar,id_verified_at").not("id_verified_at", "is", null).order("id_verified_at", { ascending: false })
+  ]);
+  if (location.hash !== "#/admin") return;
+  const rows = pend.data || [];
+  const urls = {};
+  const all = rows.flatMap(r => [r.front, r.back]).filter(Boolean);
+  if (all.length) {
+    const { data } = await sb.storage.from("verifiche").createSignedUrls(all, 900);
+    for (const u of data || []) if (u.signedUrl) urls[u.path] = u.signedUrl;
+  }
+  const pic = (path, label) => urls[path] ? `<figure><button type="button" data-zoom="${esc(urls[path])}" aria-label="Ingrandisci ${label}"><img src="${esc(urls[path])}" alt="${label}"></button><figcaption class="small mut">${label}</figcaption></figure>` : `<p class="small err">${label}: foto non trovata</p>`;
+  const ST = { approvata: "✓ Approvata", rifiutata: "Rifiutata", scaduta: "Scaduta (non controllata)" };
+  view.innerHTML = back + `<h2 class="page-title">Admin</h2>
+    <h3 class="sec">Richieste di verifica (${rows.length})</h3>
+    ${rows.length ? rows.map(r => `<div class="box adm-v" data-v="${esc(r.id)}">
+      <a class="person sm" href="#/u/${esc(r.user_id)}">${avatar(r.profiles, 40)}<span><b>${esc(r.profiles?.name || "Utente")}</b><br><span class="small mut">Richiesta ${ago(r.created_at)} · su Brigo dal ${esc(fmtDay(r.profiles?.created_at || r.created_at))}</span></span></a>
+      <p class="small mut" style="margin:10px 0">Controlla che il nome sul documento corrisponda a «${esc(r.profiles?.name || "")}» e che il documento sia valido.</p>
+      <div class="adm-pics">${pic(r.front, "Fronte")}${pic(r.back, "Retro")}</div>
+      <div class="row-btns" style="margin-top:12px"><button class="btn p" data-adm="ok">Approva</button><button class="btn" data-adm="no">Rifiuta</button></div>
+      <form class="f adm-no" hidden><label>Motivo (lo vede l'utente)<select name="why">${REJECT.map(x => `<option>${esc(x)}</option>`).join("")}<option value="">Altro…</option></select></label>
+        <label>Dettagli (facoltativo)<input name="more" maxlength="120"></label><div><button class="btn" type="submit">Conferma rifiuto</button></div></form>
+    </div>`).join("") : `<p class="mut">Nessuna richiesta in attesa.</p>`}
+    <p class="small mut">Le foto si cancellano appena approvi o rifiuti; quelle non controllate si cancellano da sole dopo 7 giorni.</p>
+    <h3 class="sec">Utenti verificati (${(ver.data || []).length})</h3>
+    ${(ver.data || []).length ? `<div class="adm-list">${ver.data.map(p => `<div class="adm-row"><a class="person sm" href="#/u/${esc(p.id)}">${avatar(p, 32)}<span><b>${esc(p.name)}</b>${vMark(p)}<br><span class="small mut">dal ${esc(fmtDay(p.id_verified_at))}</span></span></a><button class="btn ghost" data-revoke="${esc(p.id)}">Togli verifica</button></div>`).join("")}</div>` : `<p class="mut">Ancora nessuno.</p>`}
+    <h3 class="sec">Ultime decisioni</h3>
+    ${(done.data || []).length ? `<div class="adm-list">${done.data.map(d => `<div class="adm-row small"><span><b>${esc(d.profiles?.name || "Utente eliminato")}</b> · ${ST[d.status] || esc(d.status)}${d.reason ? " · " + esc(d.reason) : ""}</span><span class="mut">${d.decided_at ? ago(d.decided_at) : ""}</span></div>`).join("")}</div>` : `<p class="mut">Nessuna.</p>`}`;
+  const decide = async (box, ok, why) => {
+    for (const b of box.querySelectorAll("button")) b.disabled = true;
+    const { data: files, error } = await sb.rpc("decide_verification", { vid: box.dataset.v, approve: ok, why: why || null });
+    if (error) { for (const b of box.querySelectorAll("button")) b.disabled = false; fail(error); return; }
+    if (files?.length) await sb.storage.from("verifiche").remove(files);
+    toast(ok ? "Identità verificata" : "Richiesta rifiutata"); showAdmin();
+  };
+  view.onclick = async e => {
+    const z = e.target.closest("[data-zoom]"); if (z) { openViewer([z.dataset.zoom], 0); return; }
+    const a = e.target.closest("[data-adm]");
+    if (a) { const box = a.closest("[data-v]"); if (a.dataset.adm === "ok") decide(box, true); else { const fm = box.querySelector(".adm-no"); fm.hidden = !fm.hidden; } return; }
+    const r = e.target.closest("[data-revoke]");
+    if (r) {
+      if (!r.dataset.sure) { r.dataset.sure = "1"; r.textContent = "Tocca di nuovo per confermare"; return; }
+      r.disabled = true;
+      const { error } = await sb.rpc("revoke_verification", { uid: r.dataset.revoke });
+      if (error) { r.disabled = false; fail(error); return; }
+      toast("Verifica tolta"); showAdmin();
+    }
+  };
+  view.onsubmit = e => {
+    e.preventDefault();
+    const box = e.target.closest("[data-v]"), f = new FormData(e.target);
+    const why = [f.get("why"), String(f.get("more") || "").trim()].filter(Boolean).join(": ");
+    decide(box, false, why);
   };
 }
 
@@ -1520,9 +1647,10 @@ function showProfileEdit() {
 // ---------- Pagine Privacy e Termini e condizioni ----------
 const GESTORE = "Rohan Crotta, 6500 Bellinzona (Ticino, Svizzera)";
 const CONTATTO = "info@brigo.ch";
-const AGGIORNATO = "17 dicembre 2026";
-// Versione di Termini e condizioni e Privacy da accettare: se cambi i testi, aggiorna anche questa data
-// e a tutti verrà chiesto di accettarli di nuovo al prossimo accesso.
+const AGGIORNATO = "20 dicembre 2026";
+// Versione di Termini e condizioni e Privacy da accettare: se cambi qualcosa di importante, aggiorna questa data
+// e a tutti verrà chiesto di accettarli di nuovo al prossimo accesso (la verifica d'identità del 20.12 è facoltativa
+// e chiede il suo consenso a parte, per questo la versione non è cambiata).
 const TERMS_V = "2026-12-17";
 // newTab: nel modulo di registrazione i link si aprono a parte, così i dati inseriti non si perdono
 const termsLabel = (newTab = true) => { const t = newTab ? ` target="_blank" rel="noopener"` : ""; return `Ho letto e accetto i <a href="#/termini"${t}>Termini e condizioni</a> e la <a href="#/privacy"${t}>Privacy</a> di Brigo.ch`; };
@@ -1572,6 +1700,8 @@ function showLegal(kind) {
         <li><b>Uso del sito:</b> preferiti, ricerche salvate, notifiche e segnalazioni che fai.</li>
       </ul>
       <p>Non chiediamo indirizzo, telefono né dati di pagamento: il pagamento si accorda direttamente tra le persone.</p>
+      <h3>Verifica dell'identità (facoltativa)</h3>
+      <p>Se chiedi la verifica, carichi una foto del fronte e del retro del tuo documento d'identità. Le foto stanno in un'area privata: le vede solo il gestore di Brigo.ch, solo per controllare che nome e foto corrispondano al tuo profilo. Vengono <b>cancellate subito dopo il controllo</b>, e comunque al più tardi dopo 7 giorni. Conserviamo solo l'esito e la data della verifica, che compaiono sul tuo profilo con il segno ✓.</p>
       <h3>Chi vede cosa</h3>
       <ul>
         <li>Annunci, nome, foto profilo, presentazione e recensioni sono <b>pubblici</b>: chiunque visiti il sito li vede.</li>
@@ -1619,6 +1749,8 @@ function showLegal(kind) {
         <li>Foto che non sono tue o che mostrano altre persone senza il loro permesso.</li>
         <li>Dati personali di altri (indirizzi, numeri, documenti) negli annunci.</li>
       </ul>
+      <h3>Identità verificata</h3>
+      <p>Il segno ✓ "Identità verificata" vuol dire solo che Brigo.ch ha controllato un documento d'identità e che il nome corrisponde al profilo. Non è una garanzia sulla qualità del lavoro né sull'affidabilità della persona: per questo ci sono le recensioni.</p>
       <h3>Segnalazioni e controlli</h3>
       <p>Se qualcosa non va, usa "Segnala" sull'annuncio o sul profilo. Brigo.ch può togliere annunci, recensioni o account che non rispettano questi termini, anche senza preavviso.</p>
       <h3>Assicurazioni, tasse e sicurezza</h3>
@@ -1871,6 +2003,8 @@ sb.auth.onAuthStateChange((event, session) => {
     if (S.ready && S.user?.id === was) return;
     termsOk = false; hideTerms();
     S.profile = await loadProfile();
+    S.isAdmin = false;
+    if (S.user) { const { data } = await sb.rpc("is_admin"); S.isAdmin = data === true; }
     // nome automatico solo per chi si è registrato con email (chi entra con Google sceglie il nome nella pagina "Come ti chiami?")
     const startName = S.pendingName || (S.user?.app_metadata?.provider === "email" ? S.user?.user_metadata?.name : null);
     if (S.user && !S.profile && startName) {
