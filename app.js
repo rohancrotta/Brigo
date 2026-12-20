@@ -10,7 +10,7 @@ const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const SORTS = [["recenti","Più recenti"],["urgenti","Urgenti prima"],["prezzo_alto","Prezzo più alto"],["prezzo_basso","Prezzo più basso"]];
 const KINDS = [["","Tutti"],["cerco","Cercano aiuto"],["offro","Offrono servizi"]];
 const REASONS = [["truffa","Truffa o tentativo di truffa"],["offensivo","Contenuto offensivo"],["spam","Spam o pubblicità"],["altro","Altro"]];
-const NICON = { offerta: "Nuova offerta", accettata: "Offerta accettata", messaggio: "Nuovo messaggio", recensione: "Nuova recensione", controfferta: "Controproposta", ricerca: "Nuovo annuncio per te", richiesta: "Nuova richiesta" };
+const NICON = { lavoro: "Lavoro", offerta: "Nuova offerta", accettata: "Offerta accettata", messaggio: "Nuovo messaggio", recensione: "Nuova recensione", controfferta: "Controproposta", ricerca: "Nuovo annuncio per te", richiesta: "Nuova richiesta" };
 const JOB_COLS = "id,owner,kind,title,cat,zone,place,budget,price_unit,status,photos,offer_count,urgent,due_date,expires_at,created_at,accepted_offer,demo";
 
 const label = (list, k, d = "") => (list.find(x => x[0] === k) || [0, d])[1];
@@ -23,6 +23,10 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const tidy = v => String(v ?? "").replace(/([,;])(?=[^\s\d,;])/g, "$1 ");
 const chf = n => "CHF " + Number(n || 0).toLocaleString("de-CH");
 const price = j => chf(j.budget) + (j.price_unit === "ora" ? "<small>/ora</small>" : "");
+// stato di ogni cliente negli annunci "Offro un servizio"
+const STAGE = { contatto: "In contatto", proposto: "Da confermare", confermato: "Confermato", completato: "Completato" };
+const stageTag = st => `<span class="tag st-${esc(st)}">${esc(STAGE[st] || st)}</span>`;
+const dealWhat = (o, j) => chf(o.price) + (j?.price_unit === "ora" ? "/ora" : "") + (o.work_date ? " · " + dayLabel(o.work_date) : "");
 const ago = iso => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (m < 1) return "adesso"; if (m < 60) return m + " min fa";
@@ -141,7 +145,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 36;
+const APP_V = 39;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -172,6 +176,7 @@ function jobCard(j, extra = "") {
   const tags = [];
   if (expired(j)) tags.push(`<span class="tag">Scaduto</span>`);
   else if (j.status === "chiuso") tags.push(`<span class="tag">Chiuso</span>`);
+  else if (j.status === "pausa") tags.push(`<span class="tag">In pausa</span>`);
   else if (j.status === "assegnato") tags.push(`<span class="tag">Assegnato</span>`);
   else if (j.status === "completato") tags.push(`<span class="tag ok">Completato</span>`);
   if (j.kind === "offro") tags.push(`<span class="tag offro">Offro</span>`);
@@ -452,7 +457,10 @@ async function showDetail(id) {
     if (r.error) throw r.error;
     offers = r.data;
   }
-  const { data: rev } = await sb.from("reviews").select("id").eq("job_id", id).maybeSingle();
+  const { data: revData } = await sb.from("reviews").select("id,offer_id,stars,body,created_at,profiles!reviews_from_user_fkey(id,name,avatar)").eq("job_id", id).order("created_at", { ascending: false });
+  const revs = revData || [];
+  const rev = !offro && revs.length > 0;
+  const revAvg = revs.length ? revs.reduce((t, r) => t + r.stars, 0) / revs.length : 0;
   const R = await ratingsFor([j.owner, ...offers.map(o => o.by_user)]);
   const acc = offers.find(o => o.id === j.accepted_offer);
   const myOffer = offers.find(o => o.by_user === me);
@@ -461,7 +469,7 @@ async function showDetail(id) {
 
   const tags = [];
   if (exp) tags.push(`<span class="tag">Scaduto</span>`);
-  else tags.push({ aperto: `<span class="tag open">Aperto</span>`, assegnato: `<span class="tag">Assegnato</span>`, completato: `<span class="tag ok">Completato</span>`, chiuso: `<span class="tag">Chiuso</span>` }[j.status] || "");
+  else tags.push({ aperto: `<span class="tag open">Aperto</span>`, assegnato: `<span class="tag">Assegnato</span>`, completato: `<span class="tag ok">Completato</span>`, chiuso: `<span class="tag">Chiuso</span>`, pausa: `<span class="tag">In pausa</span>` }[j.status] || "");
   if (offro) tags.push(`<span class="tag offro">Offro un servizio</span>`);
   if (j.urgent && j.status === "aperto") tags.push(`<span class="tag urgent">Urgente</span>`);
   if (j.demo) tags.unshift(DEMO_TAG);
@@ -474,7 +482,11 @@ async function showDetail(id) {
     <span><b>Dove:</b> ${esc(j.place)}, ${esc(zoneName(j.zone))}</span>
     <span><b>Categoria:</b> ${esc(catName(j.cat))}</span>
     ${j.due_date && !offro ? `<span><b>Entro:</b> ${esc(dayLabel(j.due_date))}</span>` : ""}
+    ${offro && revs.length ? `<span><b>Recensioni:</b> ${stars({ avg_stars: revAvg, n: revs.length })} ${revAvg.toFixed(1)}</span>` : ""}
   </div>`;
+  const revH = offro ? `<h3 class="sec">Recensioni${revs.length ? ` <span class="rev-sum">${stars({ avg_stars: revAvg, n: revs.length })} <b>${revAvg.toFixed(1)}</b></span>` : ""}</h3>`
+    + (revs.length ? `<div class="reviews">${revs.map(r => `<div class="review"><div><span class="stars">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span> <span class="small mut">${esc(r.profiles?.name || "Utente")} · ${ago(r.created_at)}</span></div>${r.body ? `<p>${esc(r.body)}</p>` : ""}</div>`).join("")}</div>`
+      : `<p class="mut">Ancora nessuna recensione per questo servizio. Le lasciano i clienti dopo un lavoro confermato e completato.</p>`) : "";
   const personH = `<a class="person" href="#/u/${esc(j.owner)}">${avatar(owner, 44)}<span><b>${esc(owner.name)}</b> ${stars(R[j.owner])}<br><span class="small mut">Pubblicato ${ago(j.created_at)}${j.updated_at ? " · modificato " + ago(j.updated_at) : ""}</span></span></a>`;
   const actionsH = `<div class="d-actions"><button class="btn ghost fav-btn ${fav ? "on" : ""}" data-fav="${esc(j.id)}" data-text="1" aria-pressed="${fav}" aria-label="${fav ? "Togli dai preferiti" : "Aggiungi ai preferiti"}">${heart(fav)}<span>${fav ? "Salvato" : "Salva"}</span></button>
     <button class="btn ghost" data-act="share">Condividi</button></div>`;
@@ -483,11 +495,16 @@ async function showDetail(id) {
   if (mine) {
     const left = daysLeft(j);
     h += `<div class="box owner-box"><h3>Il tuo annuncio</h3>
-      <p class="small mut" style="margin:0 0 10px">${j.status === "aperto" ? (exp ? "È scaduto e non compare più tra gli annunci." : `Visibile ancora ${left} ${left === 1 ? "giorno" : "giorni"}.`) : j.status === "chiuso" ? "L'hai chiuso: non compare tra gli annunci." : ""}</p>
+      <p class="small mut" style="margin:0 0 10px">${j.status === "aperto" ? (exp ? "È scaduto e non compare più tra gli annunci." : `Visibile ancora ${left} ${left === 1 ? "giorno" : "giorni"}.`)
+        : j.status === "chiuso" ? "L'hai chiuso: non compare tra gli annunci." + (offro ? " Le chat con i clienti restano attive." : "")
+        : j.status === "pausa" ? "È in pausa: non compare tra gli annunci e nessuno nuovo può scriverti. Le chat con i clienti restano attive." : ""}
+        ${offro && j.status === "aperto" && !exp ? " Accettare un cliente non chiude l'annuncio: resta visibile per i prossimi." : ""}</p>
       <div class="row-btns">
         ${j.status === "aperto" ? `<a class="btn" href="#/modifica/${esc(j.id)}">Modifica</a>` : ""}
         ${j.status === "aperto" && (exp || left <= 7) ? `<button class="btn p" data-act="renew">Rinnova 30 giorni</button>` : ""}
-        ${j.status === "aperto" ? `<button class="btn" data-act="close">Chiudi annuncio</button>` : ""}
+        ${j.status === "pausa" ? `<button class="btn p" data-act="resume">Riattiva</button>` : ""}
+        ${offro && j.status === "aperto" ? `<button class="btn" data-act="pause">Metti in pausa</button>` : ""}
+        ${j.status === "aperto" || j.status === "pausa" ? `<button class="btn" data-act="close">Chiudi annuncio</button>` : ""}
         ${j.status === "chiuso" ? `<button class="btn p" data-act="reopen">Riapri</button>` : ""}
         <button class="btn" data-act="delete">Elimina</button>
       </div></div>`;
@@ -495,16 +512,27 @@ async function showDetail(id) {
       h += `<div class="box hl"><h3>Hai scelto ${esc(acc.profiles?.name)} per ${chf(acc.price)}</h3>
         <p style="margin:0 0 12px">Accordatevi in chat su giorno, ora e come pagare.</p>
         ${j.status === "assegnato" ? `<button class="btn p" data-act="done">Lavoro completato</button>` : ""}</div>`;
-      if (j.status === "completato" && !rev) h += reviewForm(acc);
+      if (j.status === "completato" && !rev) h += reviewForm(acc.profiles?.name, acc.id);
       h += chatBox(acc, acc.profiles?.name);
     }
-    h += `<div class="box"><h3>${offro ? "Richieste ricevute" : "Offerte ricevute"} (${offers.length})</h3>${offers.length ? offers.map(o => offerRow(o, j, R)).join("")
-      : `<p class="mut" style="margin:0">${offro ? "Ancora nessuna richiesta." : "Ancora nessuna offerta."}</p>`}</div>`;
+    h += `<div class="box"><h3>${offro ? "I tuoi clienti" : "Offerte ricevute"} (${offers.length})</h3>${offro && offers.length ? `<p class="small mut" style="margin:0 0 6px">Prezzo e giorno li confermate in chat con «Conferma lavoro». Dopo il lavoro il cliente può lasciarti una recensione.</p>` : ""}${offers.length ? offers.map(o => offerRow(o, j, R)).join("")
+      : `<p class="mut" style="margin:0">${offro ? "Ancora nessuno ti ha scritto." : "Ancora nessuna offerta."}</p>`}</div>`;
   } else if (myOffer) {
     const won = j.accepted_offer === myOffer.id;
-    h += `<div class="box ${won ? "hl" : ""}">`;
-    if (offro) h += `<h3>Hai contattato ${esc(owner.name)}</h3><p style="margin:0">Scrivetevi qui sotto per accordarvi.</p>`;
-    else {
+    h += `<div class="box ${won || (offro && myOffer.stage !== "contatto") ? "hl" : ""}">`;
+    if (offro) {
+      const reviewed = revs.some(r => r.offer_id === myOffer.id), st = myOffer.stage;
+      h += st === "contatto" ? `<h3>Sei in contatto con ${esc(owner.name)}</h3><p style="margin:0">Chiedete tutto in chat. Quando siete d'accordo, uno di voi tocca <b>Conferma lavoro</b> nella chat, con prezzo e giorno.</p>`
+        : st === "proposto" ? `<h3>Lavoro da confermare: ${esc(dealWhat(myOffer, j))}</h3><p style="margin:0">${myOffer.proposed_by === me ? `In attesa che ${esc(owner.name)} confermi.` : `${esc(owner.name)} ti propone questo lavoro: confermalo nella chat.`}</p>`
+        : st === "confermato" ? `<h3>Lavoro confermato: ${esc(dealWhat(myOffer, j))}</h3><p style="margin:0">Quando è fatto, segnatelo come completato nella chat: poi potrai lasciare una recensione.</p>`
+        : `<h3>Lavoro completato</h3><p style="margin:0">${reviewed ? "Grazie per la recensione!" : `Com'è andata con ${esc(owner.name)}? Lascia una recensione qui sotto.`}</p>`;
+      h += `</div>`;
+      if (st === "completato" && !reviewed) h += reviewForm(owner.name, myOffer.id);
+      h += chatBox(myOffer, owner.name);
+    } else if (myOffer.price == null) {
+      h += `<h3>Hai scritto a ${esc(owner.name)}</h3><p style="margin:0 0 12px">Quando hai le informazioni che ti servono, fai la tua offerta.</p>`
+        + (j.status === "aperto" && !exp ? `<form class="f inline" data-form="reprice" data-offer="${esc(myOffer.id)}"><label>Il tuo prezzo (CHF)<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${Number(j.budget) || ""}"></label><button class="btn p" type="submit">Invia offerta</button></form>` : "");
+    } else {
       h += `<h3>${won ? `${esc(owner.name)} ha scelto la tua offerta!` : "La tua offerta"}: ${chf(myOffer.price)}</h3>
       <p style="margin:0">${won ? `Accordatevi in chat su quando venire e su come pagare: lo decidete tra voi.`
         : j.status === "aperto" ? `In attesa di risposta. Puoi scrivere a ${esc(owner.name)} qui sotto.` : "Il cliente ha scelto un'altra offerta o ha chiuso l'annuncio."}</p>`;
@@ -514,30 +542,33 @@ async function showDetail(id) {
         <form class="f inline" data-form="reprice" data-offer="${esc(myOffer.id)}"><label>Nuovo prezzo (CHF)<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${myOffer.price}"></label><button class="btn" type="submit">Aggiorna</button></form>
         <p style="margin:12px 0 0"><button class="btn" data-act="withdraw" data-offer="${esc(myOffer.id)}">Ritira offerta</button></p></details>`;
     }
-    h += `</div>` + chatBox(myOffer, owner.name);
+    if (!offro) h += `</div>` + chatBox(myOffer, owner.name);
   } else if (j.demo && !mine) {
     h += `<div class="box demo-box"><h3>Annuncio di esempio</h3><p style="margin:0">Questo annuncio serve a mostrare come funziona Brigo, quindi non si possono fare offerte. Pubblica il tuo o cerca tra gli altri annunci.</p><p style="margin:12px 0 0"><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></p></div>`;
   } else if (j.status === "aperto" && !exp) {
-    if (!me) h += `<div class="box hl"><h3>${offro ? "Ti serve questo servizio?" : "Lo sai fare?"}</h3><p style="margin:0 0 12px">Accedi per ${offro ? "contattare" : "fare un'offerta e scrivere a"} ${esc(owner.name)}.</p><a class="btn p" href="#/accedi" data-after="#/a/${esc(j.id)}">Accedi o crea un account</a></div>`;
-    else if (offro) h += `<div class="box hl"><h3>Contatta ${esc(owner.name)}</h3><form class="f" data-form="offer">
-        <label>Cosa ti serve<textarea name="message" required maxlength="600" placeholder="Es. 2 ore di ripetizioni a settimana per mio figlio, terza media"></textarea></label>
-        <label>Il tuo budget (CHF${j.price_unit === "ora" ? " all'ora" : ""})<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${Number(j.budget) || ""}"></label>
-        <div><button class="btn p" type="submit">Invia richiesta</button></div></form></div>`;
+    if (!me) h += `<div class="box hl"><h3>${offro ? "Ti serve questo servizio?" : "Lo sai fare?"}</h3><p style="margin:0 0 12px">${offro ? `Accedi per scrivere a ${esc(owner.name)}: chiedi disponibilità e prezzi, senza impegno.` : `Accedi per fare un'offerta o una domanda a ${esc(owner.name)}.`}</p><a class="btn p" href="#/accedi" data-after="#/a/${esc(j.id)}">Accedi o crea un account</a></div>`;
+    else if (offro) h += `<div class="box hl"><h3>Scrivi a ${esc(owner.name)}</h3>
+        <p class="small mut" style="margin:0 0 10px">Senza impegno: chiedi disponibilità, prezzi o dettagli. Il lavoro lo confermate poi in chat.</p>
+        <form class="f" data-form="ask"><label>Messaggio<textarea name="message" required maxlength="600" placeholder="${j.cat === "animali" ? "Es. Ti occupi anche di gatti? Saresti libero il 3 gennaio?" : "Es. Fai anche questo lavoro? Quando saresti libero?"}"></textarea></label>
+        <div><button class="btn p" type="submit">${chatIcon()}Invia messaggio</button></div></form></div>`;
     else h += `<div class="box hl"><h3>Lo sai fare? Fai un'offerta</h3><form class="f" data-form="offer">
         <label>Il tuo prezzo (CHF)<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${Number(j.budget) || ""}"></label>
         <label>Messaggio<textarea name="message" maxlength="600" placeholder="Esperienza, quando puoi venire, se porti tu il materiale…"></textarea></label>
-        <div><button class="btn p" type="submit">Invia offerta</button></div></form></div>`;
-  } else h += `<div class="box"><p style="margin:0" class="mut">${exp ? "Questo annuncio è scaduto." : j.status === "chiuso" ? "Questo annuncio è stato chiuso." : "Questo lavoro è già stato assegnato."}</p></div>`;
+        <div><button class="btn p" type="submit">Invia offerta</button></div></form>
+        <details class="more"><summary>Prima vuoi fare una domanda a ${esc(owner.name)}?</summary><form class="f" data-form="ask" style="margin-top:10px">
+        <label>Domanda<textarea name="message" required maxlength="600" placeholder="Es. Di che marca è? Al che piano?"></textarea></label>
+        <div><button class="btn" type="submit">${chatIcon()}Invia domanda</button></div></form></details></div>`;
+  } else h += `<div class="box"><p style="margin:0" class="mut">${exp ? "Questo annuncio è scaduto." : j.status === "chiuso" ? "Questo annuncio è stato chiuso." : j.status === "pausa" ? "Questo servizio è in pausa: al momento non accetta nuove richieste." : "Questo lavoro è già stato assegnato."}</p></div>`;
 
   const reportH = me && !mine && !j.demo ? reportBox({ job_id: j.id }, "Segnala questo annuncio") : "";
   const backH = `<a class="back" href="#/">← Annunci</a>`;
-  if (isMobile()) view.innerHTML = backH + headH + galH + bodyH + personH + actionsH + h + reportH;
+  if (isMobile()) view.innerHTML = backH + headH + galH + bodyH + personH + actionsH + h + revH + reportH;
   else {
     // computer: foto e descrizione a sinistra, prezzo, autore e offerte a destra (come i grandi marketplace)
     const [bg, fg] = CAT_COL[j.cat] || CAT_COL.altro;
     const noPhoto = `<div class="dp-nophoto" style="background:${bg};color:${fg}">${svgI(ICO[j.cat] || ICO.altro, 56)}</div>`;
     view.innerHTML = `${backH}<div class="dp">
-      <div class="dp-main">${galH || noPhoto}<h3 class="dp-sub">Descrizione</h3>${bodyH}${reportH}</div>
+      <div class="dp-main">${galH || noPhoto}<h3 class="dp-sub">Descrizione</h3>${bodyH}${revH}${reportH}</div>
       <aside class="dp-side"><div class="dp-card">${headH}${personH}${actionsH}</div>${h}</aside></div>`;
   }
   if (me) markRead(id);
@@ -545,13 +576,16 @@ async function showDetail(id) {
 }
 
 function offerRow(o, j, R) {
-  const offro = j.kind === "offro", open = j.status === "aperto" && !expired(j);
+  const offro = j.kind === "offro", open = j.status === "aperto" && !expired(j), asked = o.price == null;
+  const priceH = offro ? (o.stage !== "contatto" && !asked ? chf(o.price) + (j.price_unit === "ora" ? "<small>/ora</small>" : "") : "")
+    : asked ? `<span class="small mut" style="font-weight:600">Domanda</span>` : chf(o.price);
   return `<div class="offer"><a class="person sm" href="#/u/${esc(o.by_user)}">${avatar(o.profiles, 36)}<span><b>${esc(o.profiles?.name)}</b> ${stars(R[o.by_user])}<br><span class="small mut">${ago(o.created_at)}</span></span></a>
-    <div class="price">${chf(o.price)}</div>
+    <div class="price">${priceH}</div>
     ${o.message ? `<div class="omsg">${esc(o.message)}</div>` : ""}
+    ${offro ? `<div class="omsg small">${stageTag(o.stage)}${o.stage === "proposto" ? ` <span class="mut">${o.proposed_by === S.user?.id ? "in attesa del cliente" : "aspetta la tua conferma"}</span>` : ""}${o.work_date && o.stage !== "contatto" ? ` <span class="mut">· ${esc(dayLabel(o.work_date))}</span>` : ""}</div>` : ""}
     ${o.counter_price && open ? `<div class="omsg small"><b>Hai proposto ${chf(o.counter_price)}</b>, in attesa di risposta.</div>` : ""}
-    <div class="acts">${o.id === j.accepted_offer ? `<span class="tag ok">Scelta</span>` : ""}<a class="btn" href="#/chat/${esc(o.id)}">${chatIcon()}Messaggi</a>
-      ${!offro && open ? `<button class="btn p" data-act="accept" data-offer="${esc(o.id)}">Accetta</button>
+    <div class="acts">${o.id === j.accepted_offer ? `<span class="tag ok">Scelta</span>` : ""}<a class="btn ${offro && o.stage === "proposto" && o.proposed_by !== S.user?.id ? "p" : ""}" href="#/chat/${esc(o.id)}">${chatIcon()}${offro ? "Apri la chat" : "Messaggi"}</a>
+      ${!offro && open && !asked ? `<button class="btn p" data-act="accept" data-offer="${esc(o.id)}">Accetta</button>
       <button class="btn" data-act="counter" data-offer="${esc(o.id)}">Proponi un prezzo</button>` : ""}</div>
     <form class="f inline counter-form" data-form="counter" data-offer="${esc(o.id)}" hidden><label>Il tuo prezzo (CHF)<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${o.counter_price || ""}"></label><button class="btn p" type="submit">Invia</button></form>
   </div>`;
@@ -562,8 +596,8 @@ function chatBox(o, otherName) {
     <p class="small mut" style="margin:4px 0 0">${lockIcon()}Chat privata: la vedete solo tu e ${esc(otherName || "l'altra persona")}.</p></div>
     <a class="btn p" href="#/chat/${esc(o.id)}">${chatIcon()}Apri la chat</a></div>`;
 }
-function reviewForm(acc) {
-  return `<div class="box"><h3>Com'è andata con ${esc(acc.profiles?.name)}?</h3><form class="f" data-form="review">
+function reviewForm(name, offerId) {
+  return `<div class="box"><h3>Com'è andata con ${esc(name || "")}?</h3><form class="f" data-form="review" data-offer="${esc(offerId)}">
     <div class="radios">${[5, 4, 3, 2, 1].map(n => `<label><input type="radio" name="stars" value="${n}" ${n === 5 ? "checked" : ""}> ${"★".repeat(n)}</label>`).join("")}</div>
     <label>Commento<textarea name="body" maxlength="400" placeholder="Puntuale, preciso, lavoro fatto bene…"></textarea></label>
     <div><button class="btn p" type="submit">Lascia recensione</button></div></form></div>`;
@@ -765,6 +799,8 @@ function bindDetail(j, offers, acc) {
       else if (a === "done") { b.disabled = true; await setJob(j, { status: "completato" }, "Ottimo! Ora lascia una recensione"); }
       else if (a === "close") { if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tocca di nuovo per chiudere"; return; } b.disabled = true; await setJob(j, { status: "chiuso" }, "Annuncio chiuso"); }
       else if (a === "reopen") { b.disabled = true; await setJob(j, { status: "aperto" }, "Annuncio riaperto per 30 giorni"); }
+      else if (a === "pause") { b.disabled = true; await setJob(j, { status: "pausa" }, "Annuncio in pausa"); }
+      else if (a === "resume") { b.disabled = true; await setJob(j, { status: "aperto" }, "Annuncio di nuovo visibile per 30 giorni"); }
       else if (a === "renew") { b.disabled = true; await setJob(j, { expires_at: new Date(Date.now() + 30 * 86400000).toISOString() }, "Annuncio rinnovato per 30 giorni"); }
       else if (a === "counter-yes" || a === "counter-no") {
         b.disabled = true;
@@ -793,6 +829,10 @@ function bindDetail(j, offers, acc) {
     btn.disabled = true;
     try {
       const kind = form.dataset.form;
+      if (kind === "ask") {
+        const { data, error } = await sb.from("offers").insert({ job_id: j.id, message: String(f.get("message") || "").trim() }).select("id").single();
+        if (error) throw error; toast("Messaggio inviato"); location.hash = "#/chat/" + data.id; return;
+      }
       if (kind === "offer") {
         const { error } = await sb.from("offers").insert({ job_id: j.id, price: Number(f.get("price")), message: String(f.get("message") || "").trim() || null });
         if (error) throw error; toast(j.kind === "offro" ? "Richiesta inviata" : "Offerta inviata"); showDetail(j.id); return;
@@ -802,11 +842,13 @@ function bindDetail(j, offers, acc) {
         if (error) throw error; toast("Proposta inviata"); showDetail(j.id); return;
       }
       if (kind === "reprice") {
+        const was = offers.find(o => o.id === form.dataset.offer);
         const { error } = await sb.from("offers").update({ price: Number(f.get("price")), counter_price: null }).eq("id", form.dataset.offer);
-        if (error) throw error; toast("Offerta aggiornata"); showDetail(j.id); return;
+        if (error) throw error; toast(was && was.price == null ? "Offerta inviata" : "Offerta aggiornata"); showDetail(j.id); return;
       }
       if (kind === "review") {
-        const { error } = await sb.from("reviews").insert({ job_id: j.id, to_user: acc.by_user, stars: Number(f.get("stars")), body: String(f.get("body") || "").trim() || null });
+        const o = offers.find(x => x.id === form.dataset.offer);
+        const { error } = await sb.from("reviews").insert({ job_id: j.id, offer_id: form.dataset.offer, to_user: j.kind === "offro" ? j.owner : o.by_user, stars: Number(f.get("stars")), body: String(f.get("body") || "").trim() || null });
         if (error) throw error; toast("Grazie per la recensione"); showDetail(j.id); return;
       }
       if (kind === "report") { await sendReport(form, f); return; }
@@ -905,7 +947,7 @@ async function showChats() {
     ${data.length ? `<div class="chats">${data.map(c => `<a class="chat-row ${c.unread ? "new" : ""}" href="#/chat/${esc(c.offer_id)}">
       ${thumb(c)}
       <span class="cmain"><span class="ctop"><b>${esc(c.other_name || "Utente")}</b><span class="when">${ago(c.last_at)}</span></span>
-        <span class="ctitle">${esc(c.job_title)}${c.accepted ? ` · <span class="ok-txt">scelto</span>` : ""}${c.can_write ? "" : ` · <span class="mut">chiusa</span>`}</span>
+        <span class="ctitle">${esc(c.job_title)}${c.accepted ? ` · <span class="ok-txt">${c.job_kind === "offro" ? "confermato" : "scelto"}</span>` : ""}${c.can_write ? "" : ` · <span class="mut">chiusa</span>`}</span>
         <span class="cprev">${c.last_from_me ? "Tu: " : ""}${esc(c.last_body)}</span></span>
       ${c.unread ? `<span class="cbadge" aria-label="${c.unread} nuovi">${c.unread > 9 ? "9+" : c.unread}</span>` : ""}</a>`).join("")}</div>`
       : `<div class="empty">Ancora nessuna conversazione.<br>Quando fai un'offerta o qualcuno risponde al tuo annuncio, la chat compare qui.</div>`}`;
@@ -919,20 +961,27 @@ async function showChat(id) {
   if (location.hash !== "#/chat/" + id) return;
   if (!c) { view.innerHTML = `<a class="back" href="#/messaggi">← Messaggi</a><div class="empty">Questa chat non esiste più.<br>Forse l'offerta è stata ritirata o l'annuncio eliminato.</div>`; return; }
   S.thread = id;
-  const { data: off } = await sb.from("offers").select("message,by_user,created_at,price").eq("id", id).maybeSingle();
-  S.chatIntro = off ? `<div class="intro-msg"><span class="small mut">${off.by_user === S.user.id ? "La tua " : ""}${c.job_kind === "offro" ? "richiesta" : "offerta"} iniziale · ${chf(off.price)} · ${ago(off.created_at)}</span>${off.message ? `<div>${esc(off.message)}</div>` : ""}</div>` : "";
+  const [{ data: off }, { data: myRev }] = await Promise.all([
+    sb.from("offers").select("id,message,by_user,created_at,price,stage,proposed_by,work_date,jobs!offers_job_id_fkey(id,owner,kind,budget,price_unit,status)").eq("id", id).maybeSingle(),
+    sb.from("reviews").select("id").eq("offer_id", id).maybeSingle()
+  ]);
+  if (location.hash !== "#/chat/" + id) return;
+  if (off) off.reviewed = !!myRev;
+  S.chatIntro = off && (off.message || (c.job_kind !== "offro" && off.price != null)) ? `<div class="intro-msg"><span class="small mut">${off.by_user === S.user.id ? "Hai scritto" : "Primo messaggio"}${c.job_kind !== "offro" && off.price != null && !off.message ? " un'offerta" : ""} · ${ago(off.created_at)}</span>${off.message ? `<div>${esc(off.message)}</div>` : ""}</div>` : "";
   const reason = closedReason(c);
   view.innerHTML = `<a class="back" href="#/messaggi">← Messaggi</a>
     <div class="chat-page">
       <div class="chat-head">
         <a class="person sm" href="#/u/${esc(c.other_id)}">${avatar({ name: c.other_name, avatar: c.other_avatar }, 40)}<span><b>${esc(c.other_name || "Utente")}</b><br><span class="small mut">${c.i_am_owner ? (c.job_kind === "offro" ? "Ti ha contattato" : "Ha fatto un'offerta") : "Annuncio di " + esc(c.other_name || "")}</span></span></a>
       </div>
-      <a class="chat-job" href="#/a/${esc(c.job_id)}">${thumb(c)}<span><b>${esc(c.job_title)}</b><br><span class="small mut">${c.job_kind === "offro" ? "Budget" : "Offerta"}: ${chf(c.price)}${c.accepted ? " · scelto" : ""}</span></span><span class="small" style="margin-left:auto;white-space:nowrap">Vedi annuncio →</span></a>
+      <a class="chat-job" href="#/a/${esc(c.job_id)}">${thumb(c)}<span><b>${esc(c.job_title)}</b><br><span class="small mut">${c.job_kind === "offro" ? esc(STAGE[off?.stage] || "") : c.price != null ? "Offerta: " + chf(c.price) + (c.accepted ? " · scelto" : "") : "Nessuna offerta ancora"}</span></span><span class="small" style="margin-left:auto;white-space:nowrap">Vedi annuncio →</span></a>
+      <div id="deal">${c.can_write || off?.stage === "completato" ? dealCard(off, c) : ""}</div>
       <p class="private small mut">${lockIcon()}Chat privata: la vedete solo tu e ${esc(c.other_name || "l'altra persona")}.</p>
       <div class="thread big" id="thread" aria-live="polite"><p class="small mut" style="margin:0">Caricamento…</p></div>
       ${reason ? `<p class="chat-closed">${esc(reason)}</p>`
         : `<form class="f send" id="send"><input name="body" required maxlength="800" placeholder="Scrivi un messaggio…" aria-label="Messaggio" autocomplete="off"><button class="btn p" type="submit">Invia</button></form><p class="err" id="send-err" hidden></p>`}
     </div>`;
+  bindDeal(off, c, id);
   await loadMessages(id);
   const form = $("#send");
   if (form) form.addEventListener("submit", async e => {
@@ -951,6 +1000,80 @@ async function showChat(id) {
     }
     inp.value = ""; inp.focus(); loadMessages(id);
   });
+}
+
+// Riquadro in cima alla chat: proposta, conferma e completamento del lavoro (servizi)
+// e, per gli annunci "cerco", l'offerta di chi ha solo fatto una domanda.
+function dealCard(o, c) {
+  if (!o?.jobs) return "";
+  const j = o.jobs, me = S.user.id, other = esc(c.other_name || "l'altra persona");
+  if (j.kind !== "offro") {
+    if (o.price != null) return "";
+    if (o.by_user === me) return j.status === "aperto" ? `<div class="deal"><p style="margin:0 0 10px"><b>Non hai ancora fatto un'offerta.</b> Quando sai quanto chiedere, mandala da qui.</p>
+      <form class="f inline" data-form="offer-price"><label>Il tuo prezzo (CHF)<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${Number(j.budget) || ""}"></label><button class="btn p" type="submit">Invia offerta</button></form></div>` : "";
+    return `<div class="deal"><p class="small mut" style="margin:0">${other} ti ha fatto una domanda ma non ha ancora fatto un'offerta.</p></div>`;
+  }
+  const unit = j.price_unit === "ora" ? " all'ora" : "";
+  const what = esc(dealWhat(o, j));
+  const form = btn => `<form class="f deal-form" data-form="propose" hidden><div class="row">
+      <label>Prezzo (CHF${unit})<input name="price" type="number" inputmode="numeric" min="1" max="100000" required value="${o.price ?? (Number(j.budget) || "")}"></label>
+      <label>Giorno (facoltativo)<input name="date" type="date" min="${todayStr()}" value="${o.stage === "completato" ? "" : esc(o.work_date || "")}"></label></div>
+      <div class="row-btns"><button class="btn p" type="submit">${btn}</button><button class="btn" type="button" data-deal="close-form">Annulla</button></div></form>`;
+  if (o.stage === "contatto") return `<div class="deal"><p style="margin:0 0 10px"><b>Siete d'accordo?</b> Conferma il lavoro con prezzo e giorno: ${other} lo accetta con un tocco.</p>
+    <button class="btn p" data-deal="open-form">Conferma lavoro</button>${form("Invia a " + other)}</div>`;
+  if (o.stage === "proposto") return o.proposed_by === me
+    ? `<div class="deal wait"><p style="margin:0 0 10px"><b>Hai proposto: ${what}</b><br><span class="small mut">In attesa che ${other} confermi.</span></p>
+      <div class="row-btns"><button class="btn" data-deal="open-form">Modifica</button><button class="btn" data-deal="withdraw">Ritira proposta</button></div>${form("Aggiorna proposta")}</div>`
+    : `<div class="deal hl"><p style="margin:0 0 10px"><b>${other} propone: ${what}</b></p>
+      <div class="row-btns"><button class="btn p" data-deal="confirm">Conferma</button><button class="btn" data-deal="open-form">Proponi altro</button><button class="btn" data-deal="refuse">Rifiuta</button></div>${form("Invia proposta")}</div>`;
+  if (o.stage === "confermato") return `<div class="deal ok"><p style="margin:0 0 10px"><b>✓ Lavoro confermato: ${what}</b><br><span class="small mut">Quando è fatto, segnatelo come completato${o.by_user === me ? ": poi potrai lasciare una recensione" : ""}.</span></p>
+    <div class="row-btns"><button class="btn p" data-deal="done">Lavoro completato</button><button class="btn" data-deal="cancel">Annulla lavoro</button></div></div>`;
+  const client = o.by_user === me;
+  return `<div class="deal ok"><p style="margin:0 0 10px"><b>✓ Lavoro completato</b> · ${what}</p>
+    ${client && !o.reviewed ? `<form class="f" data-form="review"><p style="margin:0"><b>Com'è andata con ${other}?</b></p>
+      <div class="radios">${[5, 4, 3, 2, 1].map(n => `<label><input type="radio" name="stars" value="${n}" ${n === 5 ? "checked" : ""}> ${"★".repeat(n)}</label>`).join("")}</div>
+      <label>Commento<textarea name="body" maxlength="400" placeholder="Puntuale, preciso, lavoro fatto bene…"></textarea></label>
+      <div><button class="btn p" type="submit">Lascia recensione</button></div></form>` : client ? `<p class="small mut" style="margin:0 0 10px">Grazie per la recensione!</p>` : ""}
+    ${c.can_write ? `<button class="btn" data-deal="open-form">Nuovo lavoro con ${other}</button>${form("Invia proposta")}` : ""}</div>`;
+}
+
+function bindDeal(o, c, id) {
+  const box = $("#deal"); if (!box || !o) return;
+  const MSG = { confirm: "Lavoro confermato", refuse: "Proposta rifiutata", withdraw: "Proposta ritirata", done: "Lavoro completato", cancel: "Lavoro annullato" };
+  const NEXT = { confirm: "confermato", refuse: "contatto", withdraw: "contatto", done: "completato", cancel: "contatto" };
+  box.onclick = async e => {
+    const b = e.target.closest("[data-deal]"); if (!b) return;
+    const a = b.dataset.deal, fm = box.querySelector(".deal-form");
+    if (a === "open-form") { if (fm) { fm.hidden = false; fm.querySelector("input").focus(); } return; }
+    if (a === "close-form") { if (fm) fm.hidden = true; return; }
+    if (a === "cancel" && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tocca di nuovo per annullare"; return; }
+    if (!NEXT[a]) return;
+    b.disabled = true;
+    const { error } = await sb.from("offers").update({ stage: NEXT[a] }).eq("id", id);
+    if (error) { b.disabled = false; fail(error); return; }
+    toast(MSG[a]); showChat(id);
+  };
+  box.onsubmit = async e => {
+    e.preventDefault();
+    const form = e.target, f = new FormData(form), btn = form.querySelector("button[type=submit]");
+    btn.disabled = true;
+    try {
+      const kind = form.dataset.form;
+      if (kind === "review") {
+        const { error } = await sb.from("reviews").insert({ job_id: o.jobs.id, offer_id: id, to_user: o.jobs.owner, stars: Number(f.get("stars")), body: String(f.get("body") || "").trim() || null });
+        if (error) throw error; toast("Grazie per la recensione"); showChat(id); return;
+      }
+      if (kind === "offer-price") {
+        const { error } = await sb.from("offers").update({ price: Number(f.get("price")) }).eq("id", id);
+        if (error) throw error; toast("Offerta inviata"); showChat(id); return;
+      }
+      if (kind === "propose") {
+        const { error } = await sb.from("offers").update({ stage: "proposto", price: Number(f.get("price")), work_date: f.get("date") || null }).eq("id", id);
+        if (error) throw error; toast("Proposta inviata"); showChat(id); return;
+      }
+    } catch (err) { fail(err); }
+    btn.disabled = false;
+  };
 }
 
 async function loadMessages(offerId) {
@@ -1115,11 +1238,11 @@ async function showMine() {
     if (error) throw error;
     body = data.length ? data.map(j => jobCard(j)).join("") : `<div class="empty">Nessun annuncio pubblicato.<br><br><a class="btn p" href="#/nuovo">Pubblica il primo</a></div>`;
   } else if (t === "offerte") {
-    const { data, error } = await sb.from("offers").select(`id,price,counter_price,jobs!offers_job_id_fkey(${JOB_COLS})`).eq("by_user", S.user.id).order("created_at", { ascending: false });
+    const { data, error } = await sb.from("offers").select(`id,price,counter_price,stage,jobs!offers_job_id_fkey(${JOB_COLS})`).eq("by_user", S.user.id).order("created_at", { ascending: false });
     if (error) throw error;
     const rows = data.filter(o => o.jobs);
-    body = rows.length ? rows.map(o => jobCard(o.jobs, `<span><b>${o.jobs.kind === "offro" ? "Richiesta inviata" : "La mia offerta: " + chf(o.price)}</b>${o.jobs.accepted_offer === o.id ? " · scelta!" : ""}${o.counter_price && o.jobs.status === "aperto" ? " · controproposta " + chf(o.counter_price) : ""}</span>`)).join("")
-      : `<div class="empty">Non hai ancora fatto offerte.</div>`;
+    body = rows.length ? rows.map(o => jobCard(o.jobs, `<span><b>${o.jobs.kind === "offro" ? "Servizio: " + (STAGE[o.stage] || "in contatto").toLowerCase() : o.price == null ? "Hai fatto una domanda" : "La mia offerta: " + chf(o.price)}</b>${o.jobs.accepted_offer === o.id ? " · scelta!" : ""}${o.counter_price && o.jobs.status === "aperto" ? " · controproposta " + chf(o.counter_price) : ""}</span>`)).join("")
+      : `<div class="empty">Non hai ancora fatto offerte né scritto a nessuno.</div>`;
   } else if (t === "preferiti") {
     const { data, error } = await sb.from("favorites").select(`created_at,jobs!favorites_job_id_fkey(${JOB_COLS})`).order("created_at", { ascending: false });
     if (error) throw error;

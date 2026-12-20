@@ -511,3 +511,16 @@ form.f.send{display:flex;flex-direction:row;align-items:stretch;gap:8px}.f.send 
 .inst-ic svg{width:20px;height:20px}
 .inst-warn{background:#FFF4EE;border:1px solid #F6C9B3;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4;margin:0 0 14px}
 .inst-fine{width:100%;justify-content:center;min-height:48px}
+/* servizi: riquadro "Conferma lavoro" in chat e stati dei clienti */
+.deal{margin:10px 0 0;padding:14px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg)}
+.deal.hl{border-color:var(--acc);background:light-dark(#fff6f2,#2a1a14)}
+.deal.wait{background:var(--soft)}
+.deal.ok{border-color:light-dark(#9fd8b9,#2c5a41);background:light-dark(#f1faf5,#14251c)}
+.deal .f{margin-top:10px}
+.deal .deal-form .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:420px){.deal .deal-form .row{grid-template-columns:1fr}}
+.tag.st-contatto{color:var(--mut)}
+.tag.st-proposto{background:light-dark(#fff1ec,#3a1d12);border-color:light-dark(#ffc7b3,#7a3820);color:light-dark(#b23a0c,#ffb08f)}
+.tag.st-confermato,.tag.st-completato{color:var(--ok);border-color:currentColor}
+.rev-sum{font-size:15px;font-weight:400;margin-left:6px}
+.deal .deal-form[hidden]{display:none}
