@@ -494,3 +494,20 @@ form.f.send{display:flex;flex-direction:row;align-items:stretch;gap:8px}.f.send 
   .acct-menu a:hover,.am-out:hover,.acct-menu a:focus-visible,.am-out:focus-visible{background:#F4F4F4}
   .am-out{color:#B23A0D}.am-out svg{color:#B23A0D}
 }
+/* banner "Aggiungi alla schermata Home" (solo mobile, vedi installa.js) */
+.inst{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:14;display:flex;align-items:center;gap:10px;padding:10px 8px 10px 12px;background:#fff;border:1px solid #E6E6E6;border-radius:16px;box-shadow:0 8px 24px rgb(0 0 0/.12)}
+.inst[hidden],.inst-sheet[hidden]{display:none}
+.inst img{width:40px;height:40px;border-radius:10px;flex:none}
+.inst-t{flex:1;min-width:0;display:flex;flex-direction:column;font-size:13px;line-height:1.3;color:#5E5E5E}
+.inst-t b{font-size:14px;color:#141414}
+.inst-ok{flex:none;border:0;border-radius:12px;background:#E4501C;color:#fff;font:inherit;font-weight:600;font-size:14px;padding:10px 14px;min-height:44px}
+.inst-x{flex:none;width:36px;height:44px;border:0;background:none;color:#5E5E5E;font-size:24px;line-height:1}
+.inst-sheet{position:fixed;inset:0;z-index:40;background:rgb(0 0 0/.4);display:flex;align-items:flex-end}
+.inst-card{width:100%;background:#fff;border-radius:20px 20px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
+.inst-card h3{font-size:20px;margin:0 0 12px}
+.inst-card ol{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:12px}
+.inst-card li{display:flex;align-items:center;gap:12px;font-size:15px;line-height:1.4}
+.inst-ic{flex:none;width:36px;height:36px;border-radius:10px;background:#F4F6F8;display:grid;place-items:center;color:#0A84FF}
+.inst-ic svg{width:20px;height:20px}
+.inst-warn{background:#FFF4EE;border:1px solid #F6C9B3;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4;margin:0 0 14px}
+.inst-fine{width:100%;justify-content:center;min-height:48px}
