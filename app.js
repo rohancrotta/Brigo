@@ -46,7 +46,7 @@ const thumbUrl = path => photoUrl(thumbPath(path));
 const photoUrl = path => /^demo\/[\w-]+\.jpg$/.test(path) ? path : sb.storage.from("foto").getPublicUrl(path).data.publicUrl;
 const DEMO_TAG = `<span class="tag demo">Esempio</span>`;
 // segno ✓ "Identità verificata" accanto al nome
-const vMark = p => p?.id_verified_at ? `<span class="vmark" title="Identità verificata" aria-label="Identità verificata"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>` : "";
+const vMark = p => p?.id_verified_at ? `<span class="vmark" title="Identità verificata" aria-label="Identità verificata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12 17 20.66H7L2 12 7 3.34h10Z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M7.6 12.3l3 3 5.8-6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>` : "";
 const stars = r => r ? `<span class="stars" aria-label="${r.avg_stars} stelle su 5">${"★".repeat(Math.round(r.avg_stars))}${"☆".repeat(5 - Math.round(r.avg_stars))}</span> <span class="small mut">(${r.n})</span>` : "";
 const opts = (list, sel, first) => (first ? `<option value="">${first}</option>` : "") + list.map(([k, n]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${n}</option>`).join("");
 const avatar = (p, size = 40) => p?.avatar
@@ -150,7 +150,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 43;
+const APP_V = 44;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -1442,7 +1442,7 @@ async function showUser(id) {
   const avg = revs.length ? revs.reduce((s, r) => s + r.stars, 0) / revs.length : 0;
   const isMe = S.user?.id === id;
   view.innerHTML = `<a class="back" href="#/">← Annunci</a>
-    <div class="profile-head">${avatar(p, 88)}<div><h2 class="page-title" style="margin:0">${esc(p.name)}${vMark(p)}</h2>${p.id_verified_at ? `<p class="small ok-txt" style="margin:4px 0 0;font-weight:600">Identità verificata da Brigo.ch</p>` : ""}${p.demo ? `<p style="margin:6px 0 0">${DEMO_TAG} <span class="small mut">Profilo di prova</span></p>` : ""}
+    <div class="profile-head">${avatar(p, 88)}<div><h2 class="page-title" style="margin:0">${esc(p.name)}${vMark(p)}</h2>${p.id_verified_at ? `<p class="small v-txt">Identità verificata da Brigo.ch</p>` : ""}${p.demo ? `<p style="margin:6px 0 0">${DEMO_TAG} <span class="small mut">Profilo di prova</span></p>` : ""}
       <p class="mut" style="margin:4px 0 0">${p.zone ? esc(zoneName(p.zone)) + " · " : ""}Su Brigo da ${esc(new Date(p.created_at).toLocaleDateString("it-CH", { month: "long", year: "numeric" }))}</p>
       ${revs.length ? `<p style="margin:6px 0 0">${stars({ avg_stars: avg, n: revs.length })} <b>${avg.toFixed(1)}</b></p>` : ""}</div></div>
     ${p.bio ? `<p class="d-body">${esc(p.bio)}</p>` : isMe ? `<p class="mut">Aggiungi una descrizione: chi sei, cosa sai fare, da quanti anni.</p>` : ""}

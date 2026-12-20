@@ -527,11 +527,12 @@ form.f.send{display:flex;flex-direction:row;align-items:stretch;gap:8px}.f.send 
 .f .check.terms{align-items:flex-start;align-self:stretch;font-weight:400;line-height:1.45;min-height:0}
 .f .check.terms input{margin-top:3px;flex:none;width:20px;height:20px;accent-color:var(--acc)}
 /* verifica dell'identità */
-.vmark{display:inline-flex;vertical-align:-3px;margin-left:5px;color:#1a73e8}
+.vmark{display:inline-flex;vertical-align:-3px;margin-left:5px;color:#E4501C}
+.v-txt{margin:4px 0 0;font-weight:600;color:#B23A0D}
 .vmark svg{width:17px;height:17px}
 h2 .vmark svg{width:24px;height:24px}
-.tip-line.ok-line{background:light-dark(#eef5ff,#16233a)}
-.box.ok-box{border-color:light-dark(#b9d2ff,#2f4a78)}
+.tip-line.ok-line{background:light-dark(#fff3ee,#2a1a14)}
+.box.ok-box{border-color:light-dark(#f6c9b3,#7a3820)}
 .box.warn-box{border-color:light-dark(#ffc7b3,#7a3820);background:light-dark(#fff6f2,#2a1a14)}
 .adm-pics{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .adm-pics figure{margin:0}
