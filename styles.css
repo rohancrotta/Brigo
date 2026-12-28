@@ -622,3 +622,21 @@ h2 .vmark svg{width:24px;height:24px}
   .hm-how>div{max-width:1240px;margin:0 auto;padding:56px 24px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 48px}
   .hm-how h3{font-size:24px;margin-bottom:8px}.hm-how p{margin:0;color:#D3D6DC}
 }
+
+/* ============ Telefono: tasto della zona e mappa che si apre dal basso ============ */
+.m-bar .m-zbtn{display:none}
+@media(max-width:767px){
+  .m-bar h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .m-bar .m-zbtn{display:inline-flex;align-items:center;gap:8px;flex:0 1 auto;min-height:44px;padding:0 12px;border-radius:12px;background:#FFE9DF;color:#141414;font-size:15px;font-weight:600}
+  .m-zbtn svg{flex:none}.m-zbtn svg:first-child{color:#C93C08}
+  .m-zbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .m-zbtn.on{background:#141414;color:#fff}.m-zbtn.on svg:first-child{color:#FF8A5C}
+}
+.map-body{padding:12px 20px calc(20px + env(safe-area-inset-bottom));overflow:auto;display:flex;flex-direction:column;align-items:center;gap:18px}
+.map-body .hexmap{width:min(100%,340px,48vh);flex:none}
+.map-body .hex{font-size:clamp(11px,3.5vw,14px)}
+.map-body .hex b{font-size:32px}
+.map-body .hex:hover:not([aria-pressed=true]){background:#FFC4A8;color:#16181D}
+.map-body .hex:focus-visible{background:#16181D;color:#fff}
+.map-all{width:100%;min-height:48px;border-radius:12px;border:1px solid #DCDCDC;background:#fff;color:#141414;font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.map-all[aria-pressed=true]{background:#141414;border-color:#141414;color:#fff}

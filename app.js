@@ -154,7 +154,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 45;
+const APP_V = 46;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -278,6 +278,7 @@ const nFilters = () => (S.f.zone ? 1 : 0) + (S.f.cat ? 1 : 0) + (S.f.sort !== "r
 function mobileBar() {
   const z = $("#m-zone"), so = $("#m-sort"), c = $("#m-fcount"), fb = $("#f-open");
   if (z) z.textContent = (S.f.zone ? zoneName(S.f.zone) : "Tutto il Ticino") + (S.f.cat ? " · " + catName(S.f.cat) : "");
+  if (z) { $("#m-zlabel").textContent = z.textContent; $("#m-zbtn").setAttribute("aria-label", `Zona: ${z.textContent}. Apri la mappa`); $("#m-zbtn").classList.toggle("on", !!S.f.zone); }
   if (so) so.textContent = label(SORTS, S.f.sort, "Più recenti");
   const dt = $("#d-title"); if (dt) dt.textContent = "Lavoretti " + (NEL_ZONA[S.f.zone] || "in Ticino");
   const n = nFilters();
@@ -303,7 +304,7 @@ function showMobileList() {
     <div class="m-sticky"><label class="m-q">${icoSearch()}<input id="q" type="search" placeholder="Cerca: siepe, trasloco, PC…" aria-label="Cerca annunci" value="${esc(S.f.q)}" enterkeyhint="search"></label>
       <button class="m-fbtn" id="f-open" type="button">${icoSliders()}Filtri<span class="m-fcount" id="m-fcount" hidden>0</span></button></div>
     <div class="m-chips" role="group" aria-label="Tipo di annuncio">${KINDS.map(([k, n]) => `<button type="button" data-kind="${k}" aria-pressed="${k === S.f.kind}">${n}</button>`).join("")}</div>
-    <div class="m-bar"><h1 id="m-zone"></h1><button type="button" id="m-sort"></button></div>
+    <div class="m-bar"><h1 id="m-zone"></h1><button type="button" class="m-zbtn" id="m-zbtn" aria-haspopup="dialog">${svgI('<path d="M12 2.5l4 2.3v4.6l-4 2.3-4-2.3V4.8zM7.500 12l4 2.300v4.600l-4 2.300-4-2.300v-4.600zM16.500 12l4 2.300v4.600l-4 2.300-4-2.300v-4.600z"/>', 20)}<span id="m-zlabel"></span>${svgI('<path d="M6 9l6 6 6-6"/>', 16)}</button><button type="button" id="m-sort"></button></div>
     <p class="small mut m-status" id="status">Caricamento annunci…</p>
     <div class="list m-rows" id="list"></div>
     <div class="more-wrap"><button class="btn ghost" id="more" hidden>Mostra altri annunci</button></div></div></div></section>`;
@@ -322,9 +323,10 @@ function showMobileList() {
   };
   $("#f-open").onclick = openFilters;
   $("#m-sort").onclick = openFilters;
+  $("#m-zbtn").onclick = openMap;
   $("#more").onclick = () => loadList(true);
   loadList();
-  if (!isMobile()) loadZoneCounts();
+  loadZoneCounts().catch(console.error);
 }
 
 // Pannello Filtri (dal basso). Le scelte valgono solo quando tocchi "Mostra annunci".
@@ -361,6 +363,28 @@ function openFilters() {
   d.addEventListener("keydown", e => { if (e.key === "Escape") closeFilters(); });
   document.body.append(d); document.body.classList.add("noscroll");
   d.querySelector(".f-go").focus({ preventScroll: true });
+}
+
+// Telefono: mappa delle zone, si apre dal tasto "Tutto il Ticino". Tocchi una zona e la lista si filtra.
+function openMap() {
+  closeFilters();
+  const d = document.createElement("div"); d.id = "fsheet"; d.className = "fsheet-bg";
+  d.innerHTML = `<div class="fsheet" role="dialog" aria-modal="true" aria-labelledby="map-title">
+    <div class="f-handle" aria-hidden="true"></div>
+    <div class="f-head"><h2 id="map-title">Scegli la zona</h2><button type="button" class="f-x" data-f="close" aria-label="Chiudi">${svgI('<path d="M6 6l12 12M18 6L6 18"/>', 22)}</button></div>
+    <div class="map-body"><div class="hexmap">${hexes(z => `<button type="button" data-z="${z}" aria-pressed="${S.f.zone === z}"`, "button")}</div>
+      <button type="button" class="map-all" data-z="" aria-pressed="${!S.f.zone}">Tutto il Ticino</button></div>
+  </div>`;
+  const chiudi = () => { closeFilters(); $("#m-zbtn")?.focus({ preventScroll: true }); };
+  d.addEventListener("click", e => {
+    const b = e.target.closest("[data-z]");
+    if (b) { S.f.zone = b.dataset.z; saveFilters(); mobileBar(); loadList(); chiudi(); window.scrollTo(0, 0); }
+    else if (e.target === d || e.target.closest("[data-f]")) chiudi();
+  });
+  d.addEventListener("keydown", e => { if (e.key === "Escape") chiudi(); });
+  document.body.append(d); document.body.classList.add("noscroll");
+  d.querySelector(".f-x").focus({ preventScroll: true });
+  loadZoneCounts().catch(console.error);
 }
 
 function showList() {
@@ -467,7 +491,7 @@ async function loadZoneCounts() {
   const res = await Promise.all(HEX.map(([z]) => openJobs(["id", { count: "exact", head: true }]).eq("zone", z)));
   if (res.some(r => r.error || r.count == null)) { console.error("conteggio zone", res.find(r => r.error)?.error); return; }
   S.zoneN = Object.fromEntries(HEX.map(([z], i) => [z, res[i].count]));
-  for (const el of view.querySelectorAll("[data-hex]")) {
+  for (const el of document.querySelectorAll("[data-hex]")) {
     const n = S.zoneN[el.dataset.hex];
     el.querySelector("b").textContent = n; el.classList.toggle("zero", n === 0);
     el.setAttribute("aria-label", `${zoneName(el.dataset.hex)}, ${n} ${n === 1 ? "annuncio" : "annunci"}`);
