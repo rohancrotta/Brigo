@@ -25,13 +25,16 @@
 <meta name="apple-mobile-web-app-title" content="Brigo">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin media="(max-width: 767px)">
-<link rel="stylesheet" href="styles.css?v=44">
+<link rel="preload" href="fonts/archivo-largo-850.woff2" as="font" type="font/woff2" crossorigin media="(min-width: 768px)">
+<link rel="stylesheet" href="styles.css?v=45">
+<script>if (location.hash.length > 2) document.documentElement.classList.add("interna")</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
     <a class="logo" href="#/" aria-label="Brigo.ch, torna agli annunci">Brig<svg class="nut" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 12 17.5 21.5h-11L1 12l5.5-9.5h11Z" fill="var(--acc)"/><circle cx="12" cy="12" r="4.6" fill="var(--bg)"/></svg><span class="dom">.ch</span></a>
     <nav class="nav">
+      <a class="nav-ann" href="#/annunci">Annunci</a>
       <a class="bell" href="#/messaggi" aria-label="Messaggi" id="nav-chat"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="badge" id="badge-chat" hidden>0</span></a>
       <a class="bell" href="#/notifiche" aria-label="Notifiche" id="bell"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="badge" id="badge" hidden>0</span></a>
       <a class="acct" href="#/accedi" id="nav-acct" aria-label="Accedi"><span>Accedi</span></a>
@@ -40,13 +43,18 @@
   </div>
 </header>
 
-<main class="wrap" id="view" aria-live="polite">
-  <section>
-    <div class="intro"><h1>Hai un lavoretto da fare? Chi lo sa fare ti fa un'offerta.</h1>
-    <p>Brigo.ch è la bacheca dei lavoretti in Ticino. Pubblichi cosa ti serve e quanto offri, ricevi proposte, scegli tu. Oppure offri tu un servizio.</p></div>
-    <p class="small mut">Casa e riparazioni · Giardino · Edilizia · Informatica · Pulizie · Traslochi · Auto · Lezioni e ripetizioni — nel Bellinzonese, Locarnese, Luganese, Mendrisiotto e Tre Valli.</p>
-    <p class="mut" style="padding:24px 0">Caricamento annunci…</p>
-  </section>
+<main class="wrap" id="view" data-page="home" aria-live="polite">
+  <!-- Si vede subito, prima che parta l'app; poi app.js mette la pagina vera -->
+  <div class="hm" id="statica">
+    <section class="hm-hero"><div class="hm-in">
+      <div class="hm-l"><h1>Hai un lavoretto da fare?</h1>
+        <p>Chi lo sa fare ti fa un'offerta. In tutto il Ticino, gratis e senza commissioni.</p>
+        <div class="hm-wait">Caricamento…</div></div>
+      <nav class="hm-map" aria-label="Annunci per zona"><div class="hexmap"><a href="/lavoretti/trevalli/" class="hex hx-trevalli"><b></b><span>Tre Valli</span></a><a href="/lavoretti/locarnese/" class="hex hx-locarnese"><b></b><span>Locarnese</span></a><a href="/lavoretti/bellinzonese/" class="hex hx-bellinzonese"><b></b><span>Bellinzonese</span></a><a href="/lavoretti/luganese/" class="hex hx-luganese"><b></b><span>Luganese</span></a><a href="/lavoretti/mendrisiotto/" class="hex hx-mendrisiotto"><b></b><span>Mendrisiotto</span></a><p>Tocca la tua zona e vedi gli annunci</p></div></nav>
+    </div></section>
+    <p class="hm-sec small mut">Brigo.ch è la bacheca dei lavoretti in Ticino: casa e riparazioni, giardino, edilizia, informatica, pulizie, traslochi, auto, lezioni e ripetizioni, nel Bellinzonese, Locarnese, Luganese, Mendrisiotto e Tre Valli.</p>
+  </div>
+  <p class="mut carica" id="carica">Caricamento annunci…</p>
 </main>
 
 <footer class="foot wrap">
@@ -63,7 +71,15 @@
   <a href="#/accedi" data-bn="profilo" id="bn-prof"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Accedi</a>
 </nav>
 
-<script type="module" src="app.js?v=44"></script>
-<script src="installa.js?v=1" defer></script>
+<script type="module" src="app.js?v=45"></script>
+<script src="installa.js?v=2" defer></script>
+<script>
+// se dopo 12 secondi l'app non è partita (rete che blocca qualcosa), offre l'elenco semplice
+setTimeout(function () {
+  var c = document.getElementById("carica"); if (!c) return;
+  var t = 'Ci sta mettendo troppo. <a href="/lavoretti/">Apri l\'elenco degli annunci</a>';
+  c.innerHTML = t; var w = document.querySelector("#statica .hm-wait"); if (w) w.innerHTML = t;
+}, 12000);
+</script>
 </body>
 </html>

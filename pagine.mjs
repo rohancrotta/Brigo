@@ -144,7 +144,7 @@ ${ld}
 </head>
 <body>
 <header class="top"><div class="wrap">${LOGO}
-  <nav class="nav"><a class="btn ghost" href="/">Tutti gli annunci</a><a class="btn p" href="/#/nuovo"><span class="lg">Pubblica annuncio</span><span class="sm">+ Pubblica</span></a></nav>
+  <nav class="nav"><a class="btn ghost" href="/#/annunci">Tutti gli annunci</a><a class="btn p" href="/#/nuovo"><span class="lg">Pubblica annuncio</span><span class="sm">+ Pubblica</span></a></nav>
 </div></header>
 <main class="wrap sp">
 ${briciole.length > 1 ? `<nav class="crumbs" aria-label="Sei qui">${briciole.map(([n, u], i) => i < briciole.length - 1 ? `<a href="${u}">${esc(n)}</a> ›` : `<span>${esc(n)}</span>`).join(" ")}</nav>` : ""}
@@ -179,7 +179,7 @@ function scheda(j) {
 function elenco(lista, vuoto, pubblica) {
   if (!lista.length) return `<div class="empty">${vuoto}<br><br><a class="btn p" href="${pubblica}">Pubblica il primo annuncio</a></div>`;
   return `<div class="list">${lista.slice(0, 30).map(scheda).join("")}</div>` +
-    (lista.length > 30 ? `<p><a class="btn ghost" href="/">Vedi tutti gli annunci su Brigo</a></p>` : "");
+    (lista.length > 30 ? `<p><a class="btn ghost" href="/#/annunci">Vedi tutti gli annunci su Brigo</a></p>` : "");
 }
 
 // Prezzi veri degli annunci (solo se ce ne sono abbastanza per dire qualcosa)
@@ -212,7 +212,7 @@ const FAQ = cosa => `<h2>Domande frequenti</h2><div class="faq">
 function hub(aperti) {
   const corpo = `<h1>Lavoretti in Ticino</h1>
   <p class="lead">Brigo.ch è la bacheca dei lavoretti del Ticino: chi ha bisogno pubblica il lavoro e quanto offre, chi lo sa fare propone il suo prezzo. Nel Bellinzonese, nel Locarnese, nel Luganese, nel Mendrisiotto e nelle Tre Valli.</p>
-  <div class="cta"><a class="btn p" href="/#/nuovo">Pubblica un lavoretto</a><a class="btn ghost" href="/">Guarda gli annunci</a></div>
+  <div class="cta"><a class="btn p" href="/#/nuovo">Pubblica un lavoretto</a><a class="btn ghost" href="/#/annunci">Guarda gli annunci</a></div>
   <h2>Scegli la tua zona</h2><div class="links">${ZONES.map(([z, n]) => `<a href="/lavoretti/${z}/">${esc(n)} <span>${aperti.filter(j => j.zone === z).length}</span></a>`).join("")}</div>
   <h2>Scegli cosa ti serve</h2><div class="links">${CATS.map(([c, n]) => `<a href="/servizi/${c}/">${esc(n)} <span>${aperti.filter(j => j.cat === c).length}</span></a>`).join("")}</div>
   <h2>Ultimi annunci</h2>${elenco(aperti, "Al momento non ci sono annunci aperti.", "/#/nuovo")}
@@ -328,7 +328,7 @@ for (const j of aperti) { scrivi(`/annuncio/${j.id}/`, annuncio(j, aperti)); map
 
 // Pagina per gli indirizzi che non esistono più (es. annunci scaduti)
 fs.writeFileSync(path.join(OUT, "404.html"), pagina({ url: "/404.html", titolo: "Pagina non trovata | Brigo.ch", descr: "Questa pagina non esiste più.", indicizza: false,
-  corpo: `<h1>Questa pagina non c'è più</h1><p class="lead">Forse l'annuncio è scaduto o è già stato assegnato. Dai un'occhiata agli annunci aperti.</p><div class="cta"><a class="btn p" href="/">Guarda gli annunci</a><a class="btn ghost" href="/lavoretti/">Lavoretti per zona</a></div>` }));
+  corpo: `<h1>Questa pagina non c'è più</h1><p class="lead">Forse l'annuncio è scaduto o è già stato assegnato. Dai un'occhiata agli annunci aperti.</p><div class="cta"><a class="btn p" href="/#/annunci">Guarda gli annunci</a><a class="btn ghost" href="/lavoretti/">Lavoretti per zona</a></div>` }));
 
 fs.writeFileSync(path.join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

@@ -1,6 +1,6 @@
 // Brigo.ch — app principale
 // Sito statico (GitHub Pages) con Supabase come database, login e foto.
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
+import { createClient } from "./supabase-js.js?v=2494";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import { CATS, ZONES, pulisci, termini, filtroRicerca, suggerisciCategoria } from "./cerca.js?v=27";
 
@@ -105,20 +105,24 @@ function track(h) {
   } catch {}
 }
 
+const isListHash = h => h === "#/" || h === "#" || h.startsWith("#/annunci");
 async function route() {
   if (!S.ready) return;
   const h = location.hash || "#/";
   track(h);
   S.thread = null;
-  if (h !== "#/" && h !== "#" && !h.startsWith("#/a/")) S.listBack = null;
+  if (!isListHash(h) && !h.startsWith("#/a/")) S.listBack = null;
   view.onclick = null; view.onsubmit = null; view.onchange = null;
   window.scrollTo(0, 0);
-  view.dataset.page = (h.split("/")[1] || "home").split("?")[0] || "home";
+  view.dataset.page = (h.split("/")[1] || (isMobile() ? "annunci" : "home")).split("?")[0] || "home";
   setBnav(h);
   refreshBadge();
   let m;
   try {
-    if (h === "#/" || h === "#") return showList();
+    if (h === "#/" || h === "#") return isMobile() ? showList() : showHome();
+    if (h === "#/annunci") return showList();
+    // dalla home: #/annunci?zona=luganese&cat=giardino&tipo=offro&q=siepe imposta i filtri (poi l'indirizzo torna corto)
+    if (h.startsWith("#/annunci?")) { filtersFromUrl(h.slice(10)); history.replaceState(null, "", location.pathname + location.search + "#/annunci"); return showList(); }
     if (h === "#/nuovo") return needAuth() && showForm(null);
     // dalle pagine per zona: #/nuovo?cat=giardino&zona=bellinzonese precompila categoria e zona
     if (h.startsWith("#/nuovo?")) { const p = new URLSearchParams(h.slice(8)); return needAuth() && showForm(null, { cat: p.get("cat"), zone: p.get("zona"), kind: p.get("tipo") }); }
@@ -143,14 +147,14 @@ async function route() {
     location.hash = "#/";
   } catch (e) {
     console.error(e);
-    view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Non è stato possibile caricare questa pagina.<br><br><button class="btn p" id="retry">Riprova</button></div>`;
+    view.innerHTML = `<a class="back" href="#/annunci">← Annunci</a><div class="empty">Non è stato possibile caricare questa pagina.<br><br><button class="btn p" id="retry">Riprova</button></div>`;
     $("#retry").onclick = route;
   }
 }
 window.addEventListener("hashchange", route);
 
 // Se è uscita una versione nuova del sito, ricarica (una volta sola per versione)
-const APP_V = 44;
+const APP_V = 45;
 async function checkVersion() {
   try {
     const t = await (await fetch("index.html", { cache: "no-store" })).text();
@@ -164,7 +168,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 
 // ---------- Barra in basso (solo mobile) ----------
 function setBnav(h) {
-  const on = h === "#/" || h === "#" || h.startsWith("#/a/") ? "annunci"
+  const on = isListHash(h) || h.startsWith("#/a/") ? "annunci"
     : h === "#/preferiti" ? "preferiti"
     : h === "#/messaggi" || h.startsWith("#/chat/") ? "messaggi"
     : /^#\/(miei|impostazioni|profilo|accedi|codice|password|verifica|admin)/.test(h) ? "profilo"
@@ -219,7 +223,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-fav]
 // Sotto i 768px la lista ha una grafica sua (righe compatte + pannello Filtri); il desktop resta com'era
 const mobileMq = window.matchMedia("(max-width: 767px)");
 const isMobile = () => mobileMq.matches;
-mobileMq.addEventListener?.("change", () => { const h = location.hash || "#/"; if (S.ready && (h === "#/" || h === "#" || h.startsWith("#/a/"))) { closeFilters(); route(); } });
+mobileMq.addEventListener?.("change", () => { const h = location.hash || "#/"; if (S.ready && (isListHash(h) || h.startsWith("#/a/"))) { closeFilters(); route(); } });
 
 const ICO = {
   casa: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
@@ -275,6 +279,7 @@ function mobileBar() {
   const z = $("#m-zone"), so = $("#m-sort"), c = $("#m-fcount"), fb = $("#f-open");
   if (z) z.textContent = (S.f.zone ? zoneName(S.f.zone) : "Tutto il Ticino") + (S.f.cat ? " · " + catName(S.f.cat) : "");
   if (so) so.textContent = label(SORTS, S.f.sort, "Più recenti");
+  const dt = $("#d-title"); if (dt) dt.textContent = "Lavoretti " + (NEL_ZONA[S.f.zone] || "in Ticino");
   const n = nFilters();
   if (c) { c.textContent = n; c.hidden = !n; }
   if (fb) fb.setAttribute("aria-label", n ? `Filtri, ${n} attivi` : "Filtri");
@@ -285,11 +290,11 @@ function mobileBar() {
 function showMobileList() {
   const dchips = (key, list, first) => (first ? [["", first], ...list] : list).map(([k, n]) => `<button type="button" class="fchip" data-k="${key}" data-v="${k}" aria-pressed="${S.f[key] === k}">${n}</button>`).join("");
   view.innerHTML = `<section class="m-list">
-    <div class="d-intro"><h1>Lavoretti in Ticino</h1><p>Pubblica cosa ti serve e quanto offri, ricevi proposte e scegli tu. Oppure offri un servizio.</p></div>
+    <div class="d-intro"><h1 id="d-title">Lavoretti in Ticino</h1><p>Pubblica cosa ti serve e quanto offri, ricevi proposte e scegli tu. Oppure offri un servizio.</p></div>
     <div class="m-grid">
     <aside class="d-side" aria-label="Filtri">
       <section><h3>Tipo di annuncio</h3><div class="f-seg" role="group" aria-label="Tipo di annuncio">${MKINDS.map(([k, n]) => `<button type="button" data-k="kind" data-v="${k}" aria-pressed="${S.f.kind === k}">${n}</button>`).join("")}</div></section>
-      <section><h3>Zona</h3><div class="f-chips">${dchips("zone", ZONES, "Tutto il Ticino")}</div></section>
+      <section><h3>Zona</h3><div class="hexmap" role="group" aria-label="Zona">${hexes(z => `<button type="button" data-k="zone" data-v="${z}" aria-pressed="${S.f.zone === z}"`, "button")}</div><div class="f-chips"><button type="button" class="fchip" data-k="zone" data-v="" aria-pressed="${!S.f.zone}">Tutto il Ticino</button></div></section>
       <section><h3>Categoria</h3><div class="f-chips">${dchips("cat", CATS, "Tutte")}</div></section>
       <section><h3>Ordina per</h3><div class="f-chips">${dchips("sort", SORTS)}</div></section>
       <button type="button" class="btn ghost f-alert" id="d-alert">${bellPlus()}Avvisami per nuovi annunci con questi filtri</button>
@@ -319,6 +324,7 @@ function showMobileList() {
   $("#m-sort").onclick = openFilters;
   $("#more").onclick = () => loadList(true);
   loadList();
+  if (!isMobile()) loadZoneCounts();
 }
 
 // Pannello Filtri (dal basso). Le scelte valgono solo quando tocchi "Mostra annunci".
@@ -431,6 +437,7 @@ async function loadList(more = false) {
   $("#status").textContent = "";
   if (more) list.insertAdjacentHTML("beforeend", rows.map(card).join(""));
   else list.innerHTML = rows.length ? rows.map(card).join("")
+    : S.f.zone && !S.f.kind && !S.f.cat && !filtro ? `<div class="empty"><b>${esc(NEL_ZONA[S.f.zone].replace(/^n/, "N"))} non ci sono ancora annunci: il primo può essere il tuo.</b><br>Pubblicare è gratis.<br><br><a class="btn p" href="#/nuovo?zona=${esc(S.f.zone)}">Pubblica un annuncio</a></div>`
     : `<div class="empty">Nessun annuncio con questi filtri.<br>${isMobile() ? "In <b>Filtri</b> puoi chiedere di essere avvisato" : "Con <b>Avvisami</b>, a sinistra, ti avvisiamo"} quando ne arriva uno.<br><br><a class="btn p" href="#/nuovo">Pubblica un annuncio</a></div>`;
   if (btn) btn.hidden = !hasMore;
   list.onclick = e => { if (e.target.closest("a.jlink")) S.listBack = { key: listKey(), n: list.querySelectorAll(".job").length, y: window.scrollY }; };
@@ -448,12 +455,80 @@ async function saveSearch() {
 }
 const searchLabel = s => [s.kind ? label(KINDS, s.kind) : "", s.cat ? catName(s.cat) : "", s.zone ? zoneName(s.zone) : "", s.q ? `«${s.q}»` : ""].filter(Boolean).join(" · ");
 
+// ---------- Home del computer: ricerca, mappa delle zone, ultimi annunci ----------
+// Sul telefono la home resta la lista degli annunci.
+const NEL_ZONA = { bellinzonese: "nel Bellinzonese", locarnese: "nel Locarnese e nelle valli", luganese: "nel Luganese", mendrisiotto: "nel Mendrisiotto", trevalli: "nelle Tre Valli" };
+const HEX = [["trevalli", "Tre Valli"], ["locarnese", "Locarnese"], ["bellinzonese", "Bellinzonese"], ["luganese", "Luganese"], ["mendrisiotto", "Mendrisiotto"]]; // da nord a sud
+const zoneN = z => S.zoneN && S.zoneN[z] != null ? S.zoneN[z] : "";
+// gli esagoni: "apri" scrive l'inizio del tag (link nella home, pulsante nei filtri)
+const hexes = (apri, tag) => HEX.map(([z, n]) => `${apri(z)} class="hex hx-${z}${zoneN(z) === 0 ? " zero" : ""}" data-hex="${z}"><b>${zoneN(z)}</b><span>${n}</span></${tag}>`).join("");
+const openJobs = cols => sb.from("jobs").select(...cols).eq("status", "aperto").gt("expires_at", new Date().toISOString());
+async function loadZoneCounts() {
+  const res = await Promise.all(HEX.map(([z]) => openJobs(["id", { count: "exact", head: true }]).eq("zone", z)));
+  if (res.some(r => r.error || r.count == null)) { console.error("conteggio zone", res.find(r => r.error)?.error); return; }
+  S.zoneN = Object.fromEntries(HEX.map(([z], i) => [z, res[i].count]));
+  for (const el of view.querySelectorAll("[data-hex]")) {
+    const n = S.zoneN[el.dataset.hex];
+    el.querySelector("b").textContent = n; el.classList.toggle("zero", n === 0);
+    el.setAttribute("aria-label", `${zoneName(el.dataset.hex)}, ${n} ${n === 1 ? "annuncio" : "annunci"}`);
+  }
+}
+function filtersFromUrl(qs) {
+  const p = new URLSearchParams(qs), ok = (list, v) => list.some(x => x[0] === v) ? v : "";
+  Object.assign(S.f, { kind: ok(KINDS, p.get("tipo")), cat: ok(CATS, p.get("cat")), zone: ok(ZONES, p.get("zona")), sort: "recenti", q: (p.get("q") || "").slice(0, 80) });
+  S.listBack = null; saveFilters();
+}
+const HOME_CATS = ["casa", "giardino", "pulizie", "traslochi", "edilizia", "animali", "auto"];
+function homeWant(j) {
+  const n = j.offer_count || 0;
+  return `<a class="hw" href="#/a/${esc(j.id)}"><span class="hw-p">${price(j)}</span><h3>${esc(tidy(j.title))}</h3><span class="hw-m">${esc(j.place)}, ${esc(zoneName(j.zone))}</span>
+    <span class="hw-o">${j.urgent ? "Urgente · " : ""}${n ? n + (n === 1 ? " offerta ricevuta" : " offerte ricevute") : "Ancora nessuna offerta"}</span></a>`;
+}
+function homeOffer(j) {
+  const ph = (j.photos || [])[0], [bg, fg] = CAT_COL[j.cat] || CAT_COL.altro;
+  return `<a class="ho" href="#/a/${esc(j.id)}">${ph ? `<img class="ho-i" src="${esc(thumbUrl(ph))}" alt="" loading="lazy">` : `<span class="ho-i" style="background:${bg};color:${fg}">${svgI(ICO[j.cat] || ICO.altro, 44)}</span>`}
+    <span class="ho-b"><h3>${esc(tidy(j.title))}</h3><span class="ho-m">${esc(j.place)}</span><span class="ho-p">${price(j)}</span></span></a>`;
+}
+async function showHome() {
+  const testi = { offro: ["Montare un mobile, tagliare la siepe…", "Trova chi lo fa"], cerco: ["Giardino, traslochi, animali…", "Trova lavoretti"] };
+  let tipo = "offro"; // chi ha bisogno di aiuto guarda chi offre un servizio, e viceversa
+  view.innerHTML = `<div class="hm">
+    <section class="hm-hero"><div class="hm-in">
+      <div class="hm-l"><h1>Hai un lavoretto da fare?</h1>
+        <p>Chi lo sa fare ti fa un'offerta. In tutto il Ticino, gratis e senza commissioni.</p>
+        <div class="hm-tabs" role="group" aria-label="Cosa vuoi fare"><button type="button" data-t="offro" aria-pressed="true">Mi serve aiuto</button><button type="button" data-t="cerco" aria-pressed="false">Cerco lavoretti</button></div>
+        <form class="hm-f" id="hm-f"><label><b>Cosa?</b><input id="hm-q" type="search" maxlength="80" autocomplete="off" placeholder="${testi.offro[0]}"></label><button type="submit">${testi.offro[1]}</button></form></div>
+      <nav class="hm-map" aria-label="Annunci per zona"><div class="hexmap">${hexes(z => `<a href="#/annunci?zona=${z}"`, "a")}<p>Tocca la tua zona e vedi gli annunci</p></div></nav>
+    </div></section>
+    <section class="hm-sec hm-cats" aria-label="Categorie">${HOME_CATS.map(c => `<a href="#/annunci?cat=${c}">${svgI(ICO[c], 30)}<span>${esc(catName(c))}</span></a>`).join("")}<a href="#/annunci?">${svgI('<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>', 30)}<span>Tutte le categorie</span></a></section>
+    <div id="hm-lists"><p class="hm-sec mut">Caricamento annunci…</p></div>
+    <section class="hm-how"><div><div><h3>Pubblichi cosa ti serve</h3><p>Scrivi il lavoro, la località e quanto offri. È gratis.</p></div>
+      <div><h3>Ricevi le offerte</h3><p>Chi lo sa fare ti propone il suo prezzo. Guardi profili e recensioni.</p></div>
+      <div><h3>Scegli e vi accordate</h3><p>Vi scrivete in chat e paghi direttamente la persona. Brigo non trattiene nulla.</p></div></div></section>
+  </div>`;
+  view.querySelector(".hm-tabs").onclick = e => {
+    const b = e.target.closest("[data-t]"); if (!b) return;
+    tipo = b.dataset.t;
+    for (const x of view.querySelectorAll(".hm-tabs button")) x.setAttribute("aria-pressed", String(x === b));
+    $("#hm-q").placeholder = testi[tipo][0]; view.querySelector(".hm-f button").textContent = testi[tipo][1];
+  };
+  $("#hm-f").onsubmit = e => { e.preventDefault(); location.hash = "#/annunci?" + new URLSearchParams({ tipo, q: $("#hm-q").value.trim() }); };
+  loadZoneCounts().catch(console.error);
+  const box = $("#hm-lists"), ultimi = (kind, n) => openJobs([JOB_COLS]).eq("kind", kind).order("created_at", { ascending: false }).limit(n);
+  const [w, o] = await Promise.all([ultimi("cerco", 3), ultimi("offro", 8)]);
+  if (!box.isConnected) return;
+  if (w.error || o.error) { console.error(w.error || o.error); box.innerHTML = `<p class="hm-sec mut">Non riesco a caricare gli annunci. Riprova più tardi.</p>`; return; }
+  const blocco = (titolo, link, testo, cls, righe) => righe.length ? `<section class="hm-sec"><div class="hm-h"><h2>${titolo}</h2><a href="${link}">${testo}</a></div><div class="${cls}">${righe.join("")}</div></section>` : "";
+  box.innerHTML = blocco("Cercano una mano", "#/annunci?tipo=cerco", "Vedi tutte le richieste", "hm-w", w.data.map(homeWant))
+    + blocco("Offrono un servizio", "#/annunci?tipo=offro", "Vedi tutti i servizi", "hm-o", o.data.map(homeOffer));
+}
+
 // ---------- Dettaglio annuncio ----------
 async function showDetail(id) {
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a><p class="mut">Caricamento…</p>`;
+  view.innerHTML = `<a class="back" href="#/annunci">← Annunci</a><p class="mut">Caricamento…</p>`;
   const { data: j, error } = await sb.from("jobs").select("*, profiles!jobs_owner_fkey(id,name,avatar,id_verified_at)").eq("id", id).maybeSingle();
   if (error) throw error;
-  if (!j) { view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Questo annuncio non c'è più.</div>`; return; }
+  if (!j) { view.innerHTML = `<a class="back" href="#/annunci">← Annunci</a><div class="empty">Questo annuncio non c'è più.</div>`; return; }
 
   const me = S.user?.id, mine = me && j.owner === me, offro = j.kind === "offro", exp = expired(j);
   let offers = [];
@@ -566,7 +641,7 @@ async function showDetail(id) {
   } else h += `<div class="box"><p style="margin:0" class="mut">${exp ? "Questo annuncio è scaduto." : j.status === "chiuso" ? "Questo annuncio è stato chiuso." : j.status === "pausa" ? "Questo servizio è in pausa: al momento non accetta nuove richieste." : "Questo lavoro è già stato assegnato."}</p></div>`;
 
   const reportH = me && !mine && !j.demo ? reportBox({ job_id: j.id }, "Segnala questo annuncio") : "";
-  const backH = `<a class="back" href="#/">← Annunci</a>`;
+  const backH = `<a class="back" href="#/annunci">← Annunci</a>`;
   if (isMobile()) view.innerHTML = backH + headH + galH + bodyH + personH + actionsH + h + revH + reportH;
   else {
     // computer: foto e descrizione a sinistra, prezzo, autore e offerte a destra (come i grandi marketplace)
@@ -912,11 +987,11 @@ async function markRead(jobId) {
 }
 
 async function showNotifs() {
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Notifiche</h2><p class="mut">Caricamento…</p>`;
+  view.innerHTML = `<a class="back" href="#/annunci">← Annunci</a><h2 class="page-title">Notifiche</h2><p class="mut">Caricamento…</p>`;
   const { data, error } = await sb.from("notifications").select("id,kind,job_id,body,read,created_at").order("created_at", { ascending: false }).limit(50);
   if (error) throw error;
   const unread = data.filter(n => !n.read).length;
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Notifiche</h2>
+  view.innerHTML = `<a class="back" href="#/annunci">← Annunci</a><h2 class="page-title">Notifiche</h2>
     ${unread ? `<p style="margin:0 0 12px"><button class="btn" id="read-all">Segna tutte come lette</button></p>` : ""}
     <div class="notifs">${data.length ? data.map(n => `<a class="notif ${n.read ? "" : "new"}" href="${n.job_id ? "#/a/" + esc(n.job_id) : n.kind === "verifica" ? "#/verifica" : "#/notifiche"}">
       <span class="dot" aria-hidden="true"></span>
@@ -943,11 +1018,11 @@ function closedReason(c) {
 
 async function showChats() {
   S.thread = null;
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Messaggi</h2><p class="mut">Caricamento…</p>`;
+  view.innerHTML = `<a class="back" href="#/annunci">← Annunci</a><h2 class="page-title">Messaggi</h2><p class="mut">Caricamento…</p>`;
   const { data, error } = await sb.rpc("my_chats");
   if (error) throw error;
   if (location.hash !== "#/messaggi") return;
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Messaggi</h2>
+  view.innerHTML = `<a class="back" href="#/annunci">← Annunci</a><h2 class="page-title">Messaggi</h2>
     <p class="small mut" style="margin:-6px 0 14px">${lockIcon()}Le chat sono private: ognuna la vedete solo tu e l'altra persona.</p>
     ${data.length ? `<div class="chats">${data.map(c => `<a class="chat-row ${c.unread ? "new" : ""}" href="#/chat/${esc(c.offer_id)}">
       ${thumb(c)}
@@ -1102,12 +1177,12 @@ async function showForm(id, pre = {}) {
     const r = await sb.from("jobs").select("*").eq("id", id).maybeSingle();
     if (r.error) throw r.error;
     j = r.data;
-    if (!j || j.owner !== S.user.id) { view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Puoi modificare solo i tuoi annunci.</div>`; return; }
+    if (!j || j.owner !== S.user.id) { view.innerHTML = `<a class="back" href="#/annunci">← Annunci</a><div class="empty">Puoi modificare solo i tuoi annunci.</div>`; return; }
   }
   const kind = j?.kind || ((pre.kind || S.f.kind) === "offro" ? "offro" : "cerco");
   S.photos = (j?.photos || []).map(p => ({ path: p, url: thumbUrl(p) }));
   const removed = [];
-  view.innerHTML = `<a class="back" href="${j ? "#/a/" + esc(j.id) : "#/"}">← ${j ? "Annuncio" : "Annunci"}</a>
+  view.innerHTML = `<a class="back" href="${j ? "#/a/" + esc(j.id) : "#/annunci"}">← ${j ? "Annuncio" : "Annunci"}</a>
   <h2 class="page-title">${j ? "Modifica annuncio" : "Pubblica un annuncio"}</h2>
   <form class="f" id="f-job" style="padding-bottom:40px">
     ${j ? "" : `<fieldset class="kindpick"><legend>Cosa vuoi fare?</legend>
@@ -1234,7 +1309,7 @@ async function shrink(file, max, square = false) {
 async function showMine() {
   const inSettings = location.hash === "#/impostazioni";
   view.innerHTML = inSettings ? `<a class="back" href="#/miei">← Il mio account</a><h2 class="page-title">Impostazioni</h2><p class="mut">Caricamento…</p>`
-    : `<a class="back" href="#/">← Annunci</a><h2 class="page-title">Il mio account</h2><p class="mut">Caricamento…</p>`;
+    : `<a class="back" href="#/annunci">← Annunci</a><h2 class="page-title">Il mio account</h2><p class="mut">Caricamento…</p>`;
   const tabs = [["annunci", "Annunci"], ["offerte", "Offerte"], ["preferiti", "Preferiti"], ["avvisi", "Avvisi"]];
   let body = "";
   const t = inSettings ? "impostazioni" : S.mineTab;
@@ -1280,7 +1355,7 @@ async function showMine() {
     ${upgradeBox()}
     <div class="list" style="padding-top:4px">${body}</div>
     <p><a class="btn ghost" href="#/miei">← Torna al mio account</a></p>`
-  : `<a class="back" href="#/">← Annunci</a>
+  : `<a class="back" href="#/annunci">← Annunci</a>
     <h2 class="page-title">Il mio account</h2>
     <div class="me-head">${avatar(p, 64)}<div class="me-info"><b style="font-size:20px">${esc(p.name)}</b><br><span class="small mut">${S.user.email ? esc(S.user.email) : "Account senza email"}${p.zone ? " · " + esc(zoneName(p.zone)) : ""}</span><br><a class="small" href="#/u/${esc(S.user.id)}">Come ti vedono gli altri</a></div></div>
     <div class="row-btns" style="margin-bottom:14px"><a class="btn" href="#/profilo">Modifica profilo</a><a class="btn ghost" href="#/impostazioni">${gear()}Impostazioni</a>${S.isAdmin ? `<a class="btn p" href="#/admin">Admin</a>` : ""}</div>
@@ -1428,7 +1503,7 @@ function updateHeader() {
 
 // ---------- Profilo pubblico ----------
 async function showUser(id) {
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a><p class="mut">Caricamento…</p>`;
+  view.innerHTML = `<a class="back" href="#/annunci">← Annunci</a><p class="mut">Caricamento…</p>`;
   const [pr, st, jr, rv] = await Promise.all([
     sb.from("profiles").select("id,name,bio,avatar,zone,created_at,demo,id_verified_at").eq("id", id).maybeSingle(),
     sb.rpc("profile_stats", { u: id }),
@@ -1436,12 +1511,12 @@ async function showUser(id) {
     sb.from("reviews").select("stars,body,created_at,job_id,job_title,profiles!reviews_from_user_fkey(id,name,avatar)").eq("to_user", id).order("created_at", { ascending: false })
   ]);
   const p = pr.data;
-  if (!p) { view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="empty">Questo profilo non esiste.</div>`; return; }
+  if (!p) { view.innerHTML = `<a class="back" href="#/annunci">← Annunci</a><div class="empty">Questo profilo non esiste.</div>`; return; }
   const stats = (st.data || [])[0] || { completed: 0, published: 0 };
   const revs = rv.data || [];
   const avg = revs.length ? revs.reduce((s, r) => s + r.stars, 0) / revs.length : 0;
   const isMe = S.user?.id === id;
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a>
+  view.innerHTML = `<a class="back" href="#/annunci">← Annunci</a>
     <div class="profile-head">${avatar(p, 88)}<div><h2 class="page-title" style="margin:0">${esc(p.name)}${vMark(p)}</h2>${p.id_verified_at ? `<p class="small v-txt">Identità verificata da Brigo.ch</p>` : ""}${p.demo ? `<p style="margin:6px 0 0">${DEMO_TAG} <span class="small mut">Profilo di prova</span></p>` : ""}
       <p class="mut" style="margin:4px 0 0">${p.zone ? esc(zoneName(p.zone)) + " · " : ""}Su Brigo da ${esc(new Date(p.created_at).toLocaleDateString("it-CH", { month: "long", year: "numeric" }))}</p>
       ${revs.length ? `<p style="margin:6px 0 0">${stars({ avg_stars: avg, n: revs.length })} <b>${avg.toFixed(1)}</b></p>` : ""}</div></div>
@@ -1760,7 +1835,7 @@ function showLegal(kind) {
       <h3>Modifiche e contatti</h3>
       <p>Questi termini possono cambiare: la versione valida è sempre questa pagina. Vale il diritto svizzero. Per domande: ${mail}.</p>`,
   };
-  view.innerHTML = `<a class="back" href="#/">← Annunci</a><div class="narrow legal">${P[kind]}
+  view.innerHTML = `<a class="back" href="#/annunci">← Annunci</a><div class="narrow legal">${P[kind]}
     <p class="small mut" style="margin-top:28px">${kind === "privacy" ? `Vedi anche i <a href="#/termini">Termini e condizioni</a>.` : `Vedi anche la <a href="#/privacy">Privacy</a>.`}</p></div>`;
 }
 

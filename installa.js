@@ -36,7 +36,7 @@
   document.body.appendChild(banner);
 
   const mostraBanner = () => {
-    const home = (location.hash || "#/") === "#/" || location.hash === "#";
+    const home = (location.hash || "#/") === "#/" || location.hash === "#" || location.hash === "#/annunci";
     banner.hidden = !(home && mobile() && disponibile() && !chiusoDiRecente() && !installata());
   };
 
